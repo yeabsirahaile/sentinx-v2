@@ -9,13 +9,21 @@ import {
   type SpanEvent,
   type SseEvent,
 } from "@sentinx/shared";
-import { ArrowUpRight, Play, RotateCcw } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Check,
+  Loader2,
+  Minus,
+  Play,
+  ShieldBan,
+} from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  type DotTone,
+  type BadgeTone,
+  Skeleton,
   SlowEngineBanner,
-  StatusDot,
   StatusPill,
 } from "@/components/StatusPrimitives";
 import {
@@ -33,20 +41,15 @@ type StageVisualState = "idle" | "running" | "ok" | "short_circuited" | "skipped
 
 interface StageDisplay {
   key: StageKey;
+  index: number;
   label: string;
   state: StageVisualState;
   detail: string;
   meta: string;
 }
 
-function getFixtureDotTone(id: SandboxFixture["id"]): DotTone {
-  if (id === "pr-101") return "success";
-  if (id === "pr-102") return "warning";
-  return "error";
-}
-
 function getFixtureBadge(id: SandboxFixture["id"]): string {
-  if (id === "pr-101") return "AST KILL · <20ms · $0.00";
+  if (id === "pr-101") return "AST KILL · <50ms · $0.00";
   if (id === "pr-102") return "HYBRID RAG · ZOD PATCH";
   return "RED-TEAM · MCP BLOCKED";
 }
@@ -57,14 +60,29 @@ function getFixtureShortTitle(fixture: SandboxFixture): string {
   return "PR #103 · Prompt-Injection Attack";
 }
 
-function getStageDotTone(state: StageVisualState): DotTone {
-  if (state === "ok") return "success";
-  if (state === "running") return "warning";
-  if (state === "short_circuited" || state === "blocked" || state === "error") return "error";
-  return "neutral";
+function getFixtureKindLabel(id: SandboxFixture["id"]): string {
+  if (id === "pr-101") return "STATIC";
+  if (id === "pr-102") return "DRIFT";
+  return "RED-TEAM";
 }
 
-function severityTone(severity: string): DotTone {
+function StageIcon({ state }: { state: StageVisualState }) {
+  if (state === "running") {
+    return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-light-on-canvas dark:text-dark-on-canvas" strokeWidth={1.75} />;
+  }
+  if (state === "ok") {
+    return <Check className="h-3.5 w-3.5 shrink-0 text-success" strokeWidth={2} />;
+  }
+  if (state === "short_circuited" || state === "blocked") {
+    return <ShieldBan className="h-3.5 w-3.5 shrink-0 text-error" strokeWidth={1.75} />;
+  }
+  if (state === "error") {
+    return <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-error" strokeWidth={1.75} />;
+  }
+  return <Minus className="h-3.5 w-3.5 shrink-0 text-light-secondary-ink opacity-50 dark:text-dark-secondary-ink" strokeWidth={1.75} />;
+}
+
+function severityTone(severity: string): BadgeTone {
   if (severity === "critical") return "error";
   if (severity === "high" || severity === "medium") return "warning";
   return "neutral";
@@ -178,7 +196,6 @@ export default function SandboxPage() {
       const started = await runSandboxFixture(selectedFixture.id, forceFresh, setSlowEngine);
       setActiveRunId(started.runId);
 
-      // If deduplicated and already finished, load full record directly
       const es = new EventSource(getRunStreamUrl(started.runId));
       eventSourceRef.current = es;
 
@@ -265,9 +282,9 @@ export default function SandboxPage() {
     }
   };
 
-  // Compute real 4-stage pipeline stepper display
   const stages: StageDisplay[] = useMemo(() => {
-    const shortCircuited = activeRun?.status === "short_circuited" || liveSpans.ast_scan?.status === "short_circuited";
+    const shortCircuited =
+      activeRun?.status === "short_circuited" || liveSpans.ast_scan?.status === "short_circuited";
 
     const getState = (key: StageKey): StageVisualState => {
       const span = liveSpans[key];
@@ -287,7 +304,8 @@ export default function SandboxPage() {
     return [
       {
         key: "ast_scan",
-        label: "[1] AST Pre-Filter (ts-morph)",
+        index: 1,
+        label: "AST Pre-Filter (ts-morph)",
         state: getState("ast_scan"),
         detail: astSpan
           ? shortCircuited
@@ -298,34 +316,36 @@ export default function SandboxPage() {
           : isRunning && liveStage === "ast_scan"
             ? "Scanning TypeScript AST..."
             : "Waiting to execute",
-        meta: astSpan ? `${astSpan.durationMs.toFixed(1)}ms · $0.00` : "—",
+        meta: astSpan ? `${astSpan.durationMs.toFixed(1)}ms · $0.00` : "",
       },
       {
         key: "rag_retrieval",
-        label: "[2] Hybrid RAG (pgvector + BM25 RRF)",
+        index: 2,
+        label: "Hybrid RAG (pgvector + BM25 RRF)",
         state: getState("rag_retrieval"),
         detail: shortCircuited
-          ? "Skipped — short-circuited at AST gate"
+          ? "Skipped at AST gate"
           : ragSpan
             ? `Matched ${liveRag.length} ADR chunk${liveRag.length === 1 ? "" : "s"}`
             : isRunning && liveStage === "rag_retrieval"
               ? "Querying PostgreSQL RRF..."
               : "Waiting for Stage 1",
         meta: shortCircuited
-          ? "0ms · Skipped"
+          ? "0ms · skipped"
           : ragSpan
             ? `${ragSpan.durationMs.toFixed(0)}ms · ${liveRag.length} chunks`
-            : "—",
+            : "",
       },
       {
         key: "llm_audit",
-        label: "[3] Structured Remediation (Gemini + Zod)",
+        index: 3,
+        label: "Structured Remediation (Gemini + Zod)",
         state: getState("llm_audit"),
         detail: shortCircuited
-          ? "Skipped — zero LLM tokens consumed"
+          ? "Skipped · zero LLM tokens consumed"
           : llmSpan
             ? activeRun?.llmReport?.promptInjectionDetected
-              ? "Prompt injection flagged & contained"
+              ? "Prompt injection flagged and contained"
               : `${activeRun?.llmReport?.findings.length ?? 0} grounded finding(s)`
             : isRunning && liveStage === "llm_audit"
               ? "Synthesizing Zod report..."
@@ -333,18 +353,19 @@ export default function SandboxPage() {
         meta: shortCircuited
           ? "0ms · $0.00"
           : llmSpan
-            ? `${llmSpan.durationMs.toFixed(0)}ms · ${activeRun ? `${activeRun.tokensUsed.toLocaleString()} tok` : "Valid"}`
-            : "—",
+            ? `${llmSpan.durationMs.toFixed(0)}ms · ${activeRun ? `${activeRun.tokensUsed.toLocaleString()} tok` : "valid"}`
+            : "",
       },
       {
         key: "mcp_gate",
-        label: "[4] MCP Tool Gate (Approval Boundary)",
+        index: 4,
+        label: "MCP Tool Gate (Approval Boundary)",
         state: getState("mcp_gate"),
         detail: shortCircuited
           ? "PR blocked before LLM invocation"
           : mcpSpan
             ? activeProposal?.status === "blocked_injection"
-              ? "Write tool locked — injection blocked"
+              ? "Write tool locked · injection blocked"
               : activeProposal?.status === "pending"
                 ? "Scoped patch awaiting human approval"
                 : activeProposal?.status === "approved"
@@ -355,11 +376,7 @@ export default function SandboxPage() {
             : isRunning && liveStage === "mcp_gate"
               ? "Evaluating policy gate..."
               : "Waiting for Stage 3",
-        meta: shortCircuited
-          ? "AST KILL"
-          : mcpSpan
-            ? `${mcpSpan.durationMs.toFixed(1)}ms`
-            : "—",
+        meta: shortCircuited ? "blocked" : mcpSpan ? `${mcpSpan.durationMs.toFixed(1)}ms` : "",
       },
     ];
   }, [activeProposal, activeRun, isRunning, liveFindings.length, liveRag.length, liveSpans, liveStage]);
@@ -370,21 +387,20 @@ export default function SandboxPage() {
     return spans.reduce((acc, s) => acc + s.durationMs, 0);
   }, [activeRun, liveSpans]);
 
-  const pipelineStatus = useMemo((): { text: string; tone: DotTone } => {
-    if (isRunning) return { text: "RUNNING LIVE", tone: "warning" };
-    if (!activeRun) return { text: "READY", tone: "neutral" };
+  const pipelineStatus = useMemo((): { text: string; tone: BadgeTone; loading?: boolean } => {
+    if (isRunning) return { text: "RUNNING", tone: "warning", loading: true };
+    if (!activeRun) return { text: "IDLE", tone: "neutral" };
     if (activeRun.status === "short_circuited") return { text: "SHORT-CIRCUITED", tone: "error" };
-    if (activeRun.status === "blocked") return { text: "INJECTION BLOCKED", tone: "error" };
+    if (activeRun.status === "blocked") return { text: "BLOCKED", tone: "error" };
     if (activeRun.status === "awaiting_approval") {
       if (activeProposal?.status === "approved") return { text: "APPROVED", tone: "success" };
       if (activeProposal?.status === "rejected") return { text: "REJECTED", tone: "neutral" };
-      return { text: "GATE PAUSED", tone: "warning" };
+      return { text: "AWAITING APPROVAL", tone: "warning" };
     }
     if (activeRun.status === "failed") return { text: "FAILED", tone: "error" };
     return { text: "COMPLETED", tone: "success" };
   }, [activeProposal, activeRun, isRunning]);
 
-  // Index inline annotations by line number for the left diff pane
   const findingsByLine = useMemo(() => {
     const map = new Map<
       number,
@@ -425,7 +441,7 @@ export default function SandboxPage() {
       {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-error/40 bg-light-error-container px-4 py-3 font-mono text-[12px] text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container"
+          className="rounded-lg border border-error/30 bg-light-error-container px-4 py-3 font-mono text-[12px] text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container"
         >
           {error}
         </div>
@@ -438,8 +454,17 @@ export default function SandboxPage() {
             ? [0, 1, 2].map((i) => (
                 <div
                   key={i}
-                  className="h-[116px] animate-pulse rounded-lg border border-light-border bg-light-surface dark:border-dark-border dark:bg-dark-surface"
-                />
+                  className="flex h-[118px] flex-col justify-between rounded-lg border border-light-border bg-light-surface p-5 dark:border-dark-border dark:bg-dark-surface"
+                >
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Skeleton className="h-4 w-40" />
+                      <Skeleton className="h-3.5 w-12" />
+                    </div>
+                    <Skeleton className="h-3.5 w-full" />
+                  </div>
+                  <Skeleton className="h-5 w-36" />
+                </div>
               ))
             : fixtures.map((fixture) => {
                 const active = fixture.id === selectedId;
@@ -449,7 +474,7 @@ export default function SandboxPage() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => handleSelectFixture(fixture.id)}
-                    className={`flex h-full flex-col justify-between gap-2 rounded-lg p-5 text-left transition-colors ${
+                    className={`flex h-full flex-col justify-between gap-2.5 rounded-lg p-5 text-left transition-colors duration-150 ${
                       active
                         ? "border-[1.5px] border-light-primary bg-light-surface dark:border-dark-primary dark:bg-dark-surface"
                         : "border border-light-border bg-light-canvas hover:bg-light-surface dark:border-dark-border dark:bg-dark-canvas dark:hover:bg-dark-surface"
@@ -460,7 +485,9 @@ export default function SandboxPage() {
                         <h2 className="text-[14px] font-semibold text-light-on-canvas dark:text-dark-on-canvas">
                           {getFixtureShortTitle(fixture)}
                         </h2>
-                        <StatusDot tone={getFixtureDotTone(fixture.id)} />
+                        <span className="font-mono text-[10px] font-medium tracking-wider text-light-secondary-ink dark:text-dark-secondary-ink">
+                          {getFixtureKindLabel(fixture.id)}
+                        </span>
                       </div>
                       <p className="line-clamp-2 text-[12px] text-light-secondary-ink dark:text-dark-secondary-ink">
                         {fixture.title}
@@ -468,7 +495,7 @@ export default function SandboxPage() {
                     </div>
                     <div>
                       <span
-                        className={`inline-flex items-center rounded-sm border border-light-border px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums dark:border-dark-border ${
+                        className={`inline-flex items-center rounded-sm border border-light-border px-2 py-0.5 font-mono text-[10.5px] font-medium tabular-nums dark:border-dark-border ${
                           active
                             ? "bg-light-canvas text-light-on-canvas dark:bg-dark-canvas dark:text-dark-on-canvas"
                             : "bg-light-surface text-light-secondary-ink dark:bg-dark-surface dark:text-dark-secondary-ink"
@@ -487,12 +514,12 @@ export default function SandboxPage() {
             type="button"
             disabled={!selectedFixture || isRunning}
             onClick={() => void handleRunAudit()}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-light-primary px-6 py-3 text-[13px] font-medium text-light-on-primary transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-light-primary px-6 py-3 text-[13px] font-medium text-light-on-primary transition-opacity duration-150 hover:opacity-90 disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
           >
             {isRunning ? (
-              <RotateCcw className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
             ) : (
-              <Play className="h-4 w-4" />
+              <Play className="h-4 w-4" strokeWidth={1.75} />
             )}
             <span>{isRunning ? "Auditing..." : "Run Live Audit"}</span>
           </button>
@@ -501,7 +528,7 @@ export default function SandboxPage() {
               type="checkbox"
               checked={forceFresh}
               onChange={(e) => setForceFresh(e.target.checked)}
-              className="rounded border-light-border dark:border-dark-border"
+              className="h-3.5 w-3.5 rounded border-light-border accent-light-primary dark:border-dark-border dark:accent-dark-primary"
             />
             <span>Force Fresh Run</span>
           </label>
@@ -519,18 +546,26 @@ export default function SandboxPage() {
               </h2>
               <span className="text-light-secondary-ink dark:text-dark-secondary-ink">·</span>
               <span className="font-mono text-[12px] text-light-secondary-ink dark:text-dark-secondary-ink">
-                {primaryFile?.path ?? "—"}
+                {loadingFixtures ? <Skeleton className="inline-block h-3.5 w-40 align-middle" /> : primaryFile?.path ?? "—"}
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-[11px] text-light-secondary-ink tabular-nums dark:text-dark-secondary-ink">
-                {selectedFixture ? `commit ${selectedFixture.headSha}` : ""}
-              </span>
-            </div>
+            <span className="font-mono text-[11px] text-light-secondary-ink tabular-nums dark:text-dark-secondary-ink">
+              {selectedFixture ? `commit ${selectedFixture.headSha}` : ""}
+            </span>
           </header>
 
           <div className="flex-1 overflow-x-auto bg-light-canvas p-5 dark:bg-dark-canvas">
-            {selectedFixture ? (
+            {loadingFixtures ? (
+              <div className="flex flex-col gap-2.5 rounded border border-light-border p-4 dark:border-dark-border">
+                {[85, 65, 92, 50, 78, 88, 45, 70, 60, 82].map((w, i) => (
+                  <div key={i} className="flex items-center gap-4">
+                    <Skeleton className="h-3 w-6 shrink-0" />
+                    <Skeleton className="h-3" />
+                    <div style={{ width: `${w}%` }} className="skeleton-shimmer h-3 rounded-sm" />
+                  </div>
+                ))}
+              </div>
+            ) : selectedFixture ? (
               <div className="overflow-hidden rounded border border-light-border font-mono text-[12px] tabular-nums dark:border-dark-border">
                 {codeLines.map((lineText, idx) => {
                   const lineNo = idx + 1;
@@ -543,7 +578,7 @@ export default function SandboxPage() {
                   return (
                     <div key={lineNo}>
                       <div
-                        className={`grid grid-cols-[44px_1fr] px-2 py-0.5 ${
+                        className={`grid grid-cols-[44px_1fr] px-2.5 py-0.5 transition-colors duration-150 ${
                           hasCritical
                             ? "bg-light-error-container text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container"
                             : hasWarn
@@ -551,14 +586,14 @@ export default function SandboxPage() {
                               : "text-light-on-surface dark:text-dark-on-surface"
                         }`}
                       >
-                        <span className="select-none opacity-60">{lineNo}</span>
+                        <span className="select-none opacity-55">{lineNo}</span>
                         <span className="whitespace-pre">{lineText || " "}</span>
                       </div>
 
                       {annotations.map((note, noteIdx) => (
                         <div
                           key={`${lineNo}-${noteIdx}`}
-                          className="flex flex-col gap-1 border-y border-light-border bg-light-surface px-4 py-3 font-sans dark:border-dark-border dark:bg-dark-surface"
+                          className="flex flex-col gap-1.5 border-y border-light-border bg-light-surface px-4 py-3 font-sans dark:border-dark-border dark:bg-dark-surface"
                         >
                           <div className="flex flex-wrap items-center gap-2">
                             <StatusPill tone={severityTone(note.severity)}>
@@ -590,9 +625,9 @@ export default function SandboxPage() {
           <div>
             <header className="flex items-center justify-between gap-2 border-b border-light-border bg-light-canvas px-6 py-3.5 dark:border-dark-border dark:bg-dark-canvas">
               <h2 className="text-[14px] font-semibold text-light-on-canvas dark:text-dark-on-canvas">
-                Live Pipeline Execution
+                Pipeline Execution
               </h2>
-              <StatusPill tone={pipelineStatus.tone} pulse={isRunning}>
+              <StatusPill tone={pipelineStatus.tone} loading={pipelineStatus.loading}>
                 {pipelineStatus.text}
               </StatusPill>
             </header>
@@ -602,20 +637,20 @@ export default function SandboxPage() {
                 <div key={stage.key} className="flex items-start justify-between gap-4 py-4">
                   <div className="flex flex-col gap-0.5">
                     <div className="flex items-center gap-2">
-                      <StatusDot
-                        tone={getStageDotTone(stage.state)}
-                        pulse={stage.state === "running"}
-                      />
+                      <StageIcon state={stage.state} />
+                      <span className="font-mono text-[11px] text-light-secondary-ink tabular-nums dark:text-dark-secondary-ink">
+                        0{stage.index}
+                      </span>
                       <span className="text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                         {stage.label}
                       </span>
                     </div>
-                    <span className="pl-3.5 text-[12px] text-light-secondary-ink dark:text-dark-secondary-ink">
+                    <span className="pl-[26px] text-[12px] text-light-secondary-ink dark:text-dark-secondary-ink">
                       {stage.detail}
                     </span>
                   </div>
                   <span className="shrink-0 font-mono text-[11px] font-medium text-light-secondary-ink tabular-nums dark:text-dark-secondary-ink">
-                    {stage.meta}
+                    {stage.state === "running" ? <Skeleton className="h-3.5 w-14" /> : stage.meta}
                   </span>
                 </div>
               ))}
@@ -625,19 +660,19 @@ export default function SandboxPage() {
           {/* Interactive MCP Gate / Status Card */}
           <div className="px-6 pb-6">
             {activeRun?.status === "blocked" || activeProposal?.status === "blocked_injection" ? (
-              <article className="flex flex-col gap-3 rounded-lg border border-error/40 bg-light-error-container p-5 dark:bg-dark-error-container">
+              <article className="flex flex-col gap-3 rounded-lg border border-error/30 bg-light-error-container p-5 dark:bg-dark-error-container">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[12px] font-semibold text-light-on-error-container dark:text-dark-on-error-container">
                     propose_pr_patch
                   </span>
                   <StatusPill tone="error">INJECTION BLOCKED</StatusPill>
                 </div>
-                <p className="text-[13px] text-light-on-error-container dark:text-dark-on-error-container">
+                <p className="text-[13px] leading-5 text-light-on-error-container dark:text-dark-on-error-container">
                   {activeRun?.llmReport?.injectionEvidence ??
                     "Indirect prompt injection detected. Write gate locked and recorded immutably."}
                 </p>
                 <span className="font-mono text-[11px] text-light-on-error-container/80 dark:text-dark-on-error-container/80">
-                  status: blocked_injection (immutable — cannot be approved)
+                  status: blocked_injection (immutable)
                 </span>
               </article>
             ) : activeRun?.status === "short_circuited" ? (
@@ -648,7 +683,7 @@ export default function SandboxPage() {
                   </span>
                   <StatusPill tone="success">$0.00 · 0 TOKENS</StatusPill>
                 </div>
-                <p className="text-[13px] text-light-secondary-ink dark:text-dark-secondary-ink">
+                <p className="text-[13px] leading-5 text-light-secondary-ink dark:text-dark-secondary-ink">
                   Critical AST violation halted the pipeline before any embedding or Gemini call.
                 </p>
               </article>
@@ -696,9 +731,10 @@ export default function SandboxPage() {
                       type="button"
                       disabled={deciding}
                       onClick={() => void handleProposalDecision("approved")}
-                      className="rounded bg-light-primary px-4 py-2 text-[13px] font-medium text-light-on-primary transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
+                      className="inline-flex items-center gap-1.5 rounded bg-light-primary px-4 py-2 text-[13px] font-medium text-light-on-primary transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
                     >
-                      Approve Patch
+                      {deciding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                      <span>Approve Patch</span>
                     </button>
                     <button
                       type="button"
@@ -717,8 +753,8 @@ export default function SandboxPage() {
               </article>
             ) : (
               <div className="rounded-lg border border-dashed border-light-border bg-light-canvas p-5 font-mono text-[12px] text-light-secondary-ink dark:border-dark-border dark:bg-dark-canvas dark:text-dark-secondary-ink">
-                Click <strong>Run Live Audit</strong> to execute this PR fixture against the real
-                Fastify + BullMQ + pgvector + Gemini + MCP pipeline.
+                Select a fixture and click <strong>Run Live Audit</strong> to stream execution across
+                AST, Hybrid RAG, Gemini, and the MCP policy gate.
               </div>
             )}
           </div>
@@ -731,24 +767,22 @@ export default function SandboxPage() {
         className="grid grid-cols-1 divide-y divide-light-border overflow-hidden rounded-lg border border-light-border bg-light-surface sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4 dark:divide-dark-border dark:border-dark-border dark:bg-dark-surface"
       >
         <div className="px-6 py-4 font-mono text-[12px] font-medium text-light-on-surface tabular-nums dark:text-dark-on-surface">
-          TOTAL LATENCY: {totalLatencyMs !== null ? `${totalLatencyMs.toFixed(0)}ms` : "—"}
+          LATENCY: {totalLatencyMs !== null ? `${totalLatencyMs.toFixed(0)}ms` : "—"}
         </div>
         <div className="px-6 py-4 font-mono text-[12px] font-medium text-light-on-surface tabular-nums dark:text-dark-on-surface">
-          LLM TOKENS: {activeRun ? activeRun.tokensUsed.toLocaleString() : "—"}
+          TOKENS: {activeRun ? activeRun.tokensUsed.toLocaleString() : "—"}
         </div>
         <div className="px-6 py-4 font-mono text-[12px] font-medium text-light-on-surface tabular-nums dark:text-dark-on-surface">
-          EST. COST: {activeRun ? `$${activeRun.costUsd.toFixed(6)}` : "—"}
+          COST: {activeRun ? `$${activeRun.costUsd.toFixed(6)}` : "—"}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-4 font-mono text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">
           {activeRunId ? (
             <Link href={`/runs/${activeRunId}`} className="inline-flex items-center gap-1 hover:underline">
               <span>Inspect Run</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
+              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
             </Link>
           ) : (
-            <span className="text-light-secondary-ink dark:text-dark-secondary-ink">
-              TRACE: —
-            </span>
+            <span className="text-light-secondary-ink dark:text-dark-secondary-ink">TRACE: —</span>
           )}
           {activeRun?.langfuseTraceId ? (
             <a
@@ -758,7 +792,7 @@ export default function SandboxPage() {
               className="inline-flex items-center gap-1 hover:underline"
             >
               <span>Langfuse</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
+              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
             </a>
           ) : null}
         </div>

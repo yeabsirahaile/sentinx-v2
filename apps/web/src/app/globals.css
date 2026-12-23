@@ -12,8 +12,40 @@
   body {
     @apply bg-light-canvas text-light-on-canvas dark:bg-dark-canvas dark:text-dark-on-canvas antialiased;
   }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible {
+    @apply outline-none ring-1 ring-light-primary ring-offset-1 ring-offset-light-canvas dark:ring-dark-primary dark:ring-offset-dark-canvas;
+  }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes sentinx-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(163, 163, 163, 0.12) 25%,
+    rgba(163, 163, 163, 0.22) 50%,
+    rgba(163, 163, 163, 0.12) 75%
+  );
+  background-size: 200% 100%;
+  animation: sentinx-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+  }
 }

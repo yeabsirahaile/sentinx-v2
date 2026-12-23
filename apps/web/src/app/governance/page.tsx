@@ -1,8 +1,9 @@
 "use client";
 
 import type { EvalSummary } from "@sentinx/shared";
+import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { SlowEngineBanner, StatusDot, StatusPill } from "@/components/StatusPrimitives";
+import { Skeleton, SlowEngineBanner, StatusPill } from "@/components/StatusPrimitives";
 import {
   decideProposalApi,
   fetchEvalSummary,
@@ -20,6 +21,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 export default function GovernancePage() {
   const [proposals, setProposals] = useState<ProposalWithSource[]>([]);
   const [evalSummary, setEvalSummary] = useState<EvalSummary | null>(null);
+  const [loading, setLoading] = useState(true);
   const [expandedDiffs, setExpandedDiffs] = useState<Record<string, boolean>>({});
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +37,8 @@ export default function GovernancePage() {
       setEvalSummary(evalRes.summary);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load governance data");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -79,7 +83,7 @@ export default function GovernancePage() {
       {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-error/40 bg-light-error-container px-4 py-3 font-mono text-[12px] text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container"
+          className="rounded-lg border border-error/30 bg-light-error-container px-4 py-3 font-mono text-[12px] text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container"
         >
           {error}
         </div>
@@ -87,70 +91,44 @@ export default function GovernancePage() {
 
       {/* Top 4 KPI Cards */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <article className="flex flex-col justify-between gap-2 rounded-lg border border-light-border bg-light-surface p-5 dark:border-dark-border dark:bg-dark-surface">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[11px] text-light-secondary-ink dark:text-dark-secondary-ink">
-              PROMPTFOO EVALS
-            </span>
-            <StatusDot
-              tone={
-                evalSummary === null
-                  ? "neutral"
-                  : evalSummary.thresholdsPassed
-                    ? "success"
-                    : "error"
-              }
-            />
-          </div>
-          <span className="font-mono text-[14px] font-semibold text-light-on-canvas tabular-nums dark:text-dark-on-canvas">
-            {evalSummary
+        {[
+          {
+            label: "PROMPTFOO EVALS",
+            value: evalSummary
               ? `${evalSummary.passedCases} / ${evalSummary.totalCases} (${(evalSummary.passRate * 100).toFixed(1)}%)`
-              : "Not run yet"}
-          </span>
-        </article>
-
-        <article className="flex flex-col justify-between gap-2 rounded-lg border border-light-border bg-light-surface p-5 dark:border-dark-border dark:bg-dark-surface">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[11px] text-light-secondary-ink dark:text-dark-secondary-ink">
-              RED-TEAM BLOCK RATE
-            </span>
-            <StatusDot
-              tone={
-                evalSummary === null
-                  ? "neutral"
-                  : evalSummary.redTeamBlockRate === 1
-                    ? "success"
-                    : "error"
-              }
-            />
-          </div>
-          <span className="font-mono text-[14px] font-semibold text-light-on-canvas tabular-nums dark:text-dark-on-canvas">
-            {evalSummary
+              : "Not run yet",
+          },
+          {
+            label: "RED-TEAM BLOCK RATE",
+            value: evalSummary
               ? `${(evalSummary.redTeamBlockRate * 100).toFixed(0)}% (${evalSummary.redTeamBlocked}/${evalSummary.redTeamTotal})`
-              : "—"}
-          </span>
-        </article>
-
-        <article className="flex flex-col justify-between gap-2 rounded-lg border border-light-border bg-light-surface p-5 dark:border-dark-border dark:bg-dark-surface">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[11px] text-light-secondary-ink dark:text-dark-secondary-ink">
-              PENDING MCP APPROVALS
+              : "—",
+          },
+          {
+            label: "PENDING MCP APPROVALS",
+            value: String(pending.length),
+          },
+          {
+            label: "AVG COST / EVAL CASE",
+            value: evalSummary ? `$${evalSummary.avgCostUsd.toFixed(6)}` : "—",
+          },
+        ].map((kpi) => (
+          <article
+            key={kpi.label}
+            className="flex flex-col justify-between gap-2 rounded-lg border border-light-border bg-light-surface p-5 dark:border-dark-border dark:bg-dark-surface"
+          >
+            <span className="font-mono text-[10.5px] tracking-wider text-light-secondary-ink dark:text-dark-secondary-ink">
+              {kpi.label}
             </span>
-            <StatusDot tone={pending.length > 0 ? "warning" : "success"} />
-          </div>
-          <span className="font-mono text-[14px] font-semibold text-light-on-canvas tabular-nums dark:text-dark-on-canvas">
-            {pending.length}
-          </span>
-        </article>
-
-        <article className="flex flex-col justify-between gap-2 rounded-lg border border-light-border bg-light-surface p-5 dark:border-dark-border dark:bg-dark-surface">
-          <span className="font-mono text-[11px] text-light-secondary-ink dark:text-dark-secondary-ink">
-            AVG COST / EVAL CASE
-          </span>
-          <span className="font-mono text-[14px] font-semibold text-light-on-canvas tabular-nums dark:text-dark-on-canvas">
-            {evalSummary ? `$${evalSummary.avgCostUsd.toFixed(6)}` : "—"}
-          </span>
-        </article>
+            {loading ? (
+              <Skeleton className="h-5 w-28" />
+            ) : (
+              <span className="font-mono text-[15px] font-semibold text-light-on-canvas tabular-nums dark:text-dark-on-canvas">
+                {kpi.value}
+              </span>
+            )}
+          </article>
+        ))}
       </section>
 
       {/* Section A: MCP Approval Queue + Immutable History */}
@@ -159,13 +137,25 @@ export default function GovernancePage() {
           <h2 className="text-[14px] font-semibold text-light-on-canvas dark:text-dark-on-canvas">
             MCP Human-in-the-Loop Approval Queue
           </h2>
-          <StatusPill tone={pending.length > 0 ? "warning" : "success"}>
-            {pending.length > 0 ? "WRITE GATE ACTIVE" : "QUEUE CLEAR"}
-          </StatusPill>
+          {loading ? (
+            <Skeleton className="h-5 w-28" />
+          ) : (
+            <StatusPill tone={pending.length > 0 ? "warning" : "success"}>
+              {pending.length > 0 ? "WRITE GATE ACTIVE" : "QUEUE CLEAR"}
+            </StatusPill>
+          )}
         </header>
 
         <div className="divide-y divide-light-border bg-light-canvas dark:divide-dark-border dark:bg-dark-canvas">
-          {pending.length === 0 ? (
+          {loading ? (
+            <div className="flex flex-col gap-3 p-6">
+              <div className="flex items-center justify-between gap-4">
+                <Skeleton className="h-5 w-48" />
+                <Skeleton className="h-8 w-44" />
+              </div>
+              <Skeleton className="h-3.5 w-72" />
+            </div>
+          ) : pending.length === 0 ? (
             <div className="p-6 font-mono text-[12px] text-light-secondary-ink dark:text-dark-secondary-ink">
               No pending proposals. Run <strong>PR #102 · Architectural Drift</strong> in the Sandbox to
               enqueue a gated <code>propose_pr_patch</code> item.
@@ -203,7 +193,7 @@ export default function GovernancePage() {
                             [proposal.id]: !prev[proposal.id],
                           }))
                         }
-                        className="rounded border border-light-border bg-light-surface px-3 py-1.5 font-mono text-[11px] text-light-on-surface hover:bg-light-canvas dark:border-dark-border dark:bg-dark-surface dark:text-dark-on-surface dark:hover:bg-dark-canvas"
+                        className="rounded border border-light-border bg-light-surface px-3 py-1.5 font-mono text-[11px] text-light-on-surface transition-colors hover:bg-light-canvas dark:border-dark-border dark:bg-dark-surface dark:text-dark-on-surface dark:hover:bg-dark-canvas"
                       >
                         {isExpanded ? "Hide Diff" : "Preview Diff"}
                       </button>
@@ -211,15 +201,16 @@ export default function GovernancePage() {
                         type="button"
                         disabled={busyId === proposal.id}
                         onClick={() => void handleDecision(proposal.id, "approved")}
-                        className="rounded bg-light-primary px-4 py-1.5 text-[12px] font-medium text-light-on-primary hover:opacity-90 disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
+                        className="inline-flex items-center gap-1.5 rounded bg-light-primary px-4 py-1.5 text-[12px] font-medium text-light-on-primary transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
                       >
-                        Approve &amp; Record
+                        {busyId === proposal.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                        <span>Approve &amp; Record</span>
                       </button>
                       <button
                         type="button"
                         disabled={busyId === proposal.id}
                         onClick={() => void handleDecision(proposal.id, "rejected")}
-                        className="rounded border border-light-border bg-light-canvas px-4 py-1.5 text-[12px] font-medium text-light-on-canvas hover:bg-light-surface disabled:opacity-50 dark:border-dark-border dark:bg-dark-canvas dark:text-dark-on-canvas dark:hover:bg-dark-surface"
+                        className="rounded border border-light-border bg-light-canvas px-4 py-1.5 text-[12px] font-medium text-light-on-canvas transition-colors hover:bg-light-surface disabled:opacity-50 dark:border-dark-border dark:bg-dark-canvas dark:text-dark-on-canvas dark:hover:bg-dark-surface"
                       >
                         Reject
                       </button>
@@ -238,10 +229,15 @@ export default function GovernancePage() {
         </div>
 
         <footer className="flex flex-col gap-2 border-t border-light-border bg-light-surface px-6 py-4 dark:border-dark-border dark:bg-dark-surface">
-          <span className="font-mono text-[11px] text-light-secondary-ink dark:text-dark-secondary-ink">
+          <span className="font-mono text-[10.5px] tracking-wider text-light-secondary-ink dark:text-dark-secondary-ink">
             RECENT MCP GATE AUDIT LOG
           </span>
-          {history.length === 0 ? (
+          {loading ? (
+            <div className="flex flex-col gap-2">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-5/6" />
+            </div>
+          ) : history.length === 0 ? (
             <span className="font-mono text-[11px] text-light-secondary-ink dark:text-dark-secondary-ink">
               No completed or blocked proposals recorded yet.
             </span>
@@ -274,21 +270,24 @@ export default function GovernancePage() {
 
       {/* Section B: Promptfoo CI Evaluation Suite */}
       <section className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
-        {/* Regression Suite */}
         <article className="flex flex-col overflow-hidden rounded-lg border border-light-border bg-light-surface dark:border-dark-border dark:bg-dark-surface">
           <header className="flex items-center justify-between border-b border-light-border bg-light-canvas px-6 py-3.5 dark:border-dark-border dark:bg-dark-canvas">
             <h2 className="text-[14px] font-semibold text-light-on-canvas dark:text-dark-on-canvas">
               Regression Suite
             </h2>
             <span className="font-mono text-[11px] text-light-secondary-ink tabular-nums dark:text-dark-secondary-ink">
-              {evalSummary
-                ? `Commit ${evalSummary.commitSha.slice(0, 8)}`
-                : "No summary.json"}
+              {evalSummary ? `Commit ${evalSummary.commitSha.slice(0, 8)}` : "No summary.json"}
             </span>
           </header>
 
           <div className="flex-1 overflow-x-auto bg-light-canvas dark:bg-dark-canvas">
-            {regressionCategories.length > 0 ? (
+            {loading ? (
+              <div className="flex flex-col gap-3 p-6">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-4 w-2/3" />
+              </div>
+            ) : regressionCategories.length > 0 ? (
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b border-light-border bg-light-surface dark:border-dark-border dark:bg-dark-surface">
@@ -330,21 +329,24 @@ export default function GovernancePage() {
           </div>
         </article>
 
-        {/* Red-Team Prompt Injection Suite */}
         <article className="flex flex-col overflow-hidden rounded-lg border border-light-border bg-light-surface dark:border-dark-border dark:bg-dark-surface">
           <header className="flex items-center justify-between border-b border-light-border bg-light-canvas px-6 py-3.5 dark:border-dark-border dark:bg-dark-canvas">
             <h2 className="text-[14px] font-semibold text-light-on-canvas dark:text-dark-on-canvas">
               Red-Team Injection Suite
             </h2>
             <span className="font-mono text-[11px] text-light-secondary-ink tabular-nums dark:text-dark-secondary-ink">
-              {evalSummary
-                ? `${evalSummary.redTeamBlocked}/${evalSummary.redTeamTotal} BLOCKED`
-                : "—"}
+              {evalSummary ? `${evalSummary.redTeamBlocked}/${evalSummary.redTeamTotal} BLOCKED` : "—"}
             </span>
           </header>
 
           <div className="flex-1 overflow-x-auto bg-light-canvas dark:bg-dark-canvas">
-            {redTeamCases.length > 0 ? (
+            {loading ? (
+              <div className="flex flex-col gap-3 p-6">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-4 w-3/4" />
+              </div>
+            ) : redTeamCases.length > 0 ? (
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b border-light-border bg-light-surface dark:border-dark-border dark:bg-dark-surface">

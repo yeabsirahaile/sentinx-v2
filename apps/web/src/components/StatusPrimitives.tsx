@@ -1,49 +1,44 @@
+import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 
-export type DotTone = "success" | "warning" | "error" | "neutral";
+export type BadgeTone = "success" | "warning" | "error" | "neutral";
 
-const DOT_CLASS: Record<DotTone, string> = {
-  success: "bg-success",
-  warning: "bg-warning",
-  error: "bg-error",
-  neutral: "bg-light-secondary-ink dark:bg-dark-secondary-ink opacity-50",
-};
-
-const PILL_CLASS: Record<DotTone, string> = {
+const PILL_CLASS: Record<BadgeTone, string> = {
   success:
-    "bg-light-success-container text-light-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container",
+    "border border-light-on-success-container/15 bg-light-success-container text-light-on-success-container dark:border-dark-on-success-container/20 dark:bg-dark-success-container dark:text-dark-on-success-container",
   warning:
-    "bg-light-warning-container text-light-on-warning-container dark:bg-dark-warning-container dark:text-dark-on-warning-container",
+    "border border-light-on-warning-container/15 bg-light-warning-container text-light-on-warning-container dark:border-dark-on-warning-container/20 dark:bg-dark-warning-container dark:text-dark-on-warning-container",
   error:
-    "bg-light-error-container text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container",
+    "border border-light-on-error-container/15 bg-light-error-container text-light-on-error-container dark:border-dark-on-error-container/20 dark:bg-dark-error-container dark:text-dark-on-error-container",
   neutral:
     "border border-light-border bg-light-surface text-light-secondary-ink dark:border-dark-border dark:bg-dark-surface dark:text-dark-secondary-ink",
 };
 
-export function StatusDot({ tone, pulse = false }: { tone: DotTone; pulse?: boolean }) {
-  return (
-    <span
-      className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${DOT_CLASS[tone]} ${pulse ? "animate-pulse" : ""}`}
-    />
-  );
-}
-
 export function StatusPill({
   tone,
   children,
-  pulse = false,
+  loading = false,
 }: {
-  tone: DotTone;
+  tone: BadgeTone;
   children: ReactNode;
-  pulse?: boolean;
+  loading?: boolean;
 }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-sm px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wide ${PILL_CLASS[tone]}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-sm px-2 py-0.5 font-mono text-[10.5px] font-medium uppercase tracking-wider ${PILL_CLASS[tone]}`}
     >
-      <StatusDot tone={tone} pulse={pulse} />
+      {loading ? <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.75} /> : null}
       <span>{children}</span>
     </span>
+  );
+}
+
+export function Skeleton({ className = "" }: { className?: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`skeleton-shimmer rounded-sm ${className}`}
+    />
   );
 }
 
@@ -56,7 +51,7 @@ export function SlowEngineBanner({ visible }: { visible: boolean }) {
       role="status"
       className="flex items-center gap-2 rounded-lg border border-light-border bg-light-surface px-4 py-2.5 font-mono text-[12px] text-light-secondary-ink dark:border-dark-border dark:bg-dark-surface dark:text-dark-secondary-ink"
     >
-      <StatusDot tone="warning" pulse />
+      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" strokeWidth={1.75} />
       <span>Waking sandbox engine (~20s)...</span>
     </div>
   );

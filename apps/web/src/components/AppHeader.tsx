@@ -1,11 +1,11 @@
 "use client";
 
-import { ArrowUpRight, X } from "lucide-react";
+import { ArrowUpRight, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { fetchEvalSummary, type EvalSummaryResponse } from "@/lib/api";
-import { StatusDot } from "./StatusPrimitives";
+import { Skeleton } from "./StatusPrimitives";
 import { ThemeToggle } from "./ThemeToggle";
 
 const NAV_ITEMS = [
@@ -17,6 +17,7 @@ const NAV_ITEMS = [
 export function AppHeader() {
   const pathname = usePathname();
   const [evalData, setEvalData] = useState<EvalSummaryResponse | null>(null);
+  const [loadingEval, setLoadingEval] = useState(true);
   const [extModalOpen, setExtModalOpen] = useState(false);
 
   useEffect(() => {
@@ -27,6 +28,9 @@ export function AppHeader() {
       })
       .catch(() => {
         if (active) setEvalData({ available: false, summary: null });
+      })
+      .finally(() => {
+        if (active) setLoadingEval(false);
       });
     return () => {
       active = false;
@@ -34,8 +38,13 @@ export function AppHeader() {
   }, []);
 
   const summary = evalData?.summary ?? null;
-  const ciTone =
-    summary === null ? "neutral" : summary.thresholdsPassed ? "success" : "error";
+  const ciClass =
+    summary === null
+      ? "border-light-border bg-light-surface text-light-secondary-ink dark:border-dark-border dark:bg-dark-surface dark:text-dark-secondary-ink"
+      : summary.thresholdsPassed
+        ? "border-light-on-success-container/15 bg-light-success-container text-light-on-success-container dark:border-dark-on-success-container/20 dark:bg-dark-success-container dark:text-dark-on-success-container"
+        : "border-light-on-error-container/15 bg-light-error-container text-light-on-error-container dark:border-dark-on-error-container/20 dark:bg-dark-error-container dark:text-dark-on-error-container";
+
   const ciLabel =
     summary === null
       ? "CI Evals: Pending"
@@ -43,16 +52,18 @@ export function AppHeader() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 h-nav-height border-b border-light-border bg-light-canvas px-4 sm:px-6 dark:border-dark-border dark:bg-dark-canvas">
+      <header className="sticky top-0 z-30 h-nav-height border-b border-light-border bg-light-canvas/95 px-4 backdrop-blur-sm sm:px-6 dark:border-dark-border dark:bg-dark-canvas/95">
         <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4">
-          {/* Left: status dot + wordmark + pill */}
-          <Link href="/" className="flex shrink-0 items-center gap-2">
-            <StatusDot tone="success" />
+          {/* Left: subtle geometric mark + mono wordmark */}
+          <Link href="/" className="flex shrink-0 items-center gap-2.5">
+            <span className="inline-flex h-5 w-5 items-center justify-center rounded-[4px] bg-light-primary font-mono text-[11px] font-semibold text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary">
+              S
+            </span>
             <span className="font-mono text-[13px] font-semibold tracking-tight text-light-on-canvas dark:text-dark-on-canvas">
               sentinx
             </span>
-            <span className="hidden items-center rounded-sm border border-light-border bg-light-surface px-2 py-0.5 font-mono text-[11px] font-medium text-light-secondary-ink sm:inline-flex dark:border-dark-border dark:bg-dark-surface dark:text-dark-secondary-ink">
-              LIVE SANDBOX · NO LOGIN
+            <span className="hidden items-center rounded-sm border border-light-border bg-light-surface px-2 py-0.5 font-mono text-[10.5px] font-medium tracking-wider text-light-secondary-ink sm:inline-flex dark:border-dark-border dark:bg-dark-surface dark:text-dark-secondary-ink">
+              SANDBOX
             </span>
           </Link>
 
@@ -64,7 +75,7 @@ export function AppHeader() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex h-full items-center border-b-[1.5px] text-[13px] font-medium transition-colors ${
+                  className={`flex h-full items-center border-b-[1.5px] text-[13px] font-medium transition-colors duration-150 ${
                     active
                       ? "border-light-primary text-light-on-canvas dark:border-dark-primary dark:text-dark-on-canvas"
                       : "border-transparent text-light-secondary-ink hover:text-light-on-canvas dark:text-dark-secondary-ink dark:hover:text-dark-on-canvas"
@@ -76,23 +87,27 @@ export function AppHeader() {
             })}
           </nav>
 
-          {/* Right: live CI badge, Chrome Extension guide trigger, theme toggle */}
+          {/* Right: CI evals badge, Chrome Extension guide trigger, theme toggle */}
           <div className="flex shrink-0 items-center gap-3">
-            <Link
-              href="/governance"
-              className="hidden items-center gap-1.5 rounded-sm border border-light-border bg-light-surface px-2 py-1 font-mono text-[11px] font-medium text-light-on-surface tabular-nums hover:bg-light-canvas sm:inline-flex dark:border-dark-border dark:bg-dark-surface dark:text-dark-on-surface dark:hover:bg-dark-canvas"
-            >
-              <StatusDot tone={ciTone} />
-              <span>{ciLabel}</span>
-            </Link>
+            {loadingEval ? (
+              <Skeleton className="hidden h-6 w-28 sm:block" />
+            ) : (
+              <Link
+                href="/governance"
+                className={`hidden items-center gap-1.5 rounded-sm border px-2 py-1 font-mono text-[10.5px] font-medium tabular-nums transition-opacity hover:opacity-85 sm:inline-flex ${ciClass}`}
+              >
+                <ShieldCheck className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+                <span>{ciLabel}</span>
+              </Link>
+            )}
 
             <button
               type="button"
               onClick={() => setExtModalOpen(true)}
-              className="hidden items-center gap-1 text-[12px] font-medium text-light-secondary-ink transition-colors hover:text-light-on-canvas lg:inline-flex dark:text-dark-secondary-ink dark:hover:text-dark-on-canvas"
+              className="hidden items-center gap-1 text-[12px] font-medium text-light-secondary-ink transition-colors duration-150 hover:text-light-on-canvas lg:inline-flex dark:text-dark-secondary-ink dark:hover:text-dark-on-canvas"
             >
               <span>Chrome Extension</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
+              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
             </button>
 
             <ThemeToggle />
@@ -111,7 +126,7 @@ export function AppHeader() {
             <Link
               key={item.href}
               href={item.href}
-              className={`font-mono text-[12px] ${
+              className={`font-mono text-[12px] transition-colors ${
                 active
                   ? "font-semibold text-light-on-canvas dark:text-dark-on-canvas"
                   : "text-light-secondary-ink dark:text-dark-secondary-ink"
@@ -129,7 +144,7 @@ export function AppHeader() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="ext-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
           onClick={() => setExtModalOpen(false)}
         >
           <div
@@ -147,16 +162,16 @@ export function AppHeader() {
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setExtModalOpen(false)}
-                className="rounded p-1 text-light-secondary-ink hover:bg-light-surface hover:text-light-on-canvas dark:text-dark-secondary-ink dark:hover:bg-dark-surface dark:hover:text-dark-on-canvas"
+                className="rounded p-1 text-light-secondary-ink transition-colors hover:bg-light-surface hover:text-light-on-canvas dark:text-dark-secondary-ink dark:hover:bg-dark-surface dark:hover:text-dark-on-canvas"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
-            <p className="mb-4 text-[13px] text-light-secondary-ink dark:text-dark-secondary-ink">
+            <p className="mb-4 text-[13px] leading-5 text-light-secondary-ink dark:text-dark-secondary-ink">
               Dock SentinX beside any public GitHub Pull Request (<code>github.com/*/*/pull/*</code>) to
-              stream 4-stage audits, jump to flagged diff lines, and approve/reject MCP patches inline.
+              stream 4-stage audits, jump to flagged diff lines, and approve or reject MCP patches inline.
             </p>
-            <ol className="space-y-3 rounded border border-light-border bg-light-surface p-4 font-mono text-[12px] text-light-on-surface dark:border-dark-border dark:bg-dark-surface dark:text-dark-on-surface">
+            <ol className="space-y-2.5 rounded border border-light-border bg-light-surface p-4 font-mono text-[12px] text-light-on-surface dark:border-dark-border dark:bg-dark-surface dark:text-dark-on-surface">
               <li>1. Build the extension: <code>pnpm --filter @sentinx/extension build</code></li>
               <li>2. Open <code>chrome://extensions</code> and enable <strong>Developer mode</strong>.</li>
               <li>3. Click <strong>Load unpacked</strong> and select <code>apps/extension/dist</code>.</li>

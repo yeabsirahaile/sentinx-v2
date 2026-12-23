@@ -4,7 +4,7 @@ import type {
   McpProposal,
   SseEvent,
 } from "@sentinx/shared";
-import { ArrowUpRight, Settings } from "lucide-react";
+import { ArrowUpRight, Loader2, Settings } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 interface PrContext {
@@ -19,32 +19,45 @@ interface PrContext {
 
 type SegState = "idle" | "running" | "ok" | "warn" | "error";
 
-const DEFAULT_API_URL = "http://localhost:3001";
-const DEFAULT_WEB_URL = "http://localhost:3000";
+const PROD_API_URL = "https://sentinx-v2.onrender.com";
+const PROD_WEB_URL = "https://sentinx-v2-git-main-yeabsiras-projects-5bb56b42.vercel.app";
+const LOCAL_API_URL = "http://localhost:3001";
+const LOCAL_WEB_URL = "http://localhost:3000";
 
 function segmentColor(state: SegState): string {
   if (state === "ok") return "bg-success";
-  if (state === "warn" || state === "running") return "bg-warning";
+  if (state === "running") return "bg-light-primary dark:bg-dark-primary animate-pulse";
+  if (state === "warn") return "bg-warning";
   if (state === "error") return "bg-error";
   return "bg-light-border dark:bg-dark-border";
 }
 
-function dotColor(state: SegState): string {
-  if (state === "ok") return "bg-success";
-  if (state === "warn" || state === "running") return "bg-warning";
-  if (state === "error") return "bg-error";
-  return "bg-light-secondary-ink opacity-40";
+function severityBadgeClass(severity: string): string {
+  if (severity === "critical") {
+    return "bg-light-error-container text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container";
+  }
+  return "bg-light-warning-container text-light-on-warning-container dark:bg-dark-warning-container dark:text-dark-on-warning-container";
+}
+
+function formatFetchError(err: unknown, apiUrl: string): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+    return `Cannot reach ${apiUrl}. The API may be waking up (~20s) or offline. Check Settings.`;
+  }
+  return msg;
 }
 
 export function App() {
-  const [apiUrl, setApiUrl] = useState(DEFAULT_API_URL);
-  const [webUrl, setWebUrl] = useState(DEFAULT_WEB_URL);
+  const [apiUrl, setApiUrl] = useState(PROD_API_URL);
+  const [webUrl, setWebUrl] = useState(PROD_WEB_URL);
   const [showSettings, setShowSettings] = useState(false);
 
+  const [isGitHubPrTab, setIsGitHubPrTab] = useState(false);
   const [prContext, setPrContext] = useState<PrContext | null>(null);
   const [statusNote, setStatusNote] = useState("ready");
   const [error, setError] = useState<string | null>(null);
   const [isAuditing, setIsAuditing] = useState(false);
+  const [slowEngine, setSlowEngine] = useState(false);
 
   const [runId, setRunId] = useState<string | null>(null);
   const [runRecord, setRunRecord] = useState<AuditRunRecord | null>(null);
@@ -68,7 +81,6 @@ export function App() {
     }
   }, []);
 
-  // Load saved endpoints & extract active GitHub PR context
   useEffect(() => {
     chrome.storage?.local.get(["sentinxApiUrl", "sentinxWebUrl"], (items) => {
       if (typeof items.sentinxApiUrl === "string" && items.sentinxApiUrl.trim()) {
@@ -80,7 +92,10 @@ export function App() {
     });
 
     chrome.tabs?.query({ active: true, currentWindow: true }, (tabs) => {
-      const tabId = tabs[0]?.id;
+      const tab = tabs[0];
+      const tabId = tab?.id;
+      const tabUrl = tab?.url ?? "";
+      setIsGitHubPrTab(/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(tabUrl));
       if (!tabId) return;
       chrome.tabs.sendMessage(tabId, { type: "EXTRACT_PR_CONTEXT" }, (resp) => {
         if (chrome.runtime.lastError) return;
@@ -93,12 +108,13 @@ export function App() {
     return () => closeStream();
   }, [closeStream]);
 
-  const saveSettings = () => {
-    const cleanApi = apiUrl.trim().replace(/\/+$/, "") || DEFAULT_API_URL;
-    const cleanWeb = webUrl.trim().replace(/\/+$/, "") || DEFAULT_WEB_URL;
+  const saveSettings = (nextApi = apiUrl, nextWeb = webUrl) => {
+    const cleanApi = nextApi.trim().replace(/\/+$/, "") || PROD_API_URL;
+    const cleanWeb = nextWeb.trim().replace(/\/+$/, "") || PROD_WEB_URL;
     setApiUrl(cleanApi);
     setWebUrl(cleanWeb);
     chrome.storage?.local.set({ sentinxApiUrl: cleanApi, sentinxWebUrl: cleanWeb });
+    setError(null);
     setShowSettings(false);
   };
 
@@ -115,11 +131,14 @@ export function App() {
     closeStream();
     setError(null);
     setIsAuditing(true);
+    setSlowEngine(false);
     setStatusNote("queueing...");
     setRunRecord(null);
     setFindings([]);
     setProposal(null);
     setStages({ ast: "running", rag: "idle", llm: "idle", mcp: "idle" });
+
+    const slowTimer = setTimeout(() => setSlowEngine(true), 3000);
 
     try {
       const res = await fetch(`${apiUrl}/api/runs`, {
@@ -135,9 +154,20 @@ export function App() {
           rawDiff: prContext.rawDiff,
         }),
       });
+      clearTimeout(slowTimer);
+      setSlowEngine(false);
+
       if (!res.ok) {
-        throw new Error(`API returned ${res.status}`);
+        let msg = `API returned HTTP ${res.status}`;
+        try {
+          const errBody = (await res.json()) as { error?: string };
+          if (errBody.error) msg = errBody.error;
+        } catch {
+          // Ignore non-JSON body
+        }
+        throw new Error(msg);
       }
+
       const data = (await res.json()) as { runId: string; deduplicated: boolean };
       setRunId(data.runId);
       setStatusNote(data.deduplicated ? "cached run" : "streaming...");
@@ -207,9 +237,12 @@ export function App() {
         setIsAuditing(false);
       };
     } catch (err: unknown) {
+      clearTimeout(slowTimer);
+      setSlowEngine(false);
       setIsAuditing(false);
       setStatusNote("error");
-      setError(err instanceof Error ? err.message : "Failed to reach SentinX API");
+      setStages({ ast: "idle", rag: "idle", llm: "idle", mcp: "idle" });
+      setError(formatFetchError(err, apiUrl));
     }
   };
 
@@ -231,7 +264,7 @@ export function App() {
       const data = (await res.json()) as { proposal: McpProposal };
       setProposal(data.proposal);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to submit decision");
+      setError(formatFetchError(err, apiUrl));
     } finally {
       setDeciding(false);
     }
@@ -243,9 +276,11 @@ export function App() {
         {/* Compact 48px Header */}
         <header className="flex h-[48px] items-center justify-between gap-2 border-b border-light-border px-3 dark:border-dark-border">
           <div className="flex items-center gap-2 overflow-hidden">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
+            <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] bg-light-primary font-mono text-[10px] font-semibold text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary">
+              S
+            </span>
             <span className="font-mono text-[13px] font-semibold tracking-tight">sentinx</span>
-            <span className="truncate rounded-sm border border-light-border bg-light-surface px-1.5 py-0.5 font-mono text-[11px] text-light-secondary-ink tabular-nums dark:border-dark-border dark:bg-dark-surface dark:text-dark-secondary-ink">
+            <span className="truncate rounded-sm border border-light-border bg-light-surface px-1.5 py-0.5 font-mono text-[10.5px] text-light-secondary-ink tabular-nums dark:border-dark-border dark:bg-dark-surface dark:text-dark-secondary-ink">
               {prContext ? `${prContext.repo.split("/")[1] ?? prContext.repo}#${prContext.prNumber}` : "no PR"}
             </span>
           </div>
@@ -253,16 +288,32 @@ export function App() {
             type="button"
             aria-label="Extension settings"
             onClick={() => setShowSettings((v) => !v)}
-            className="rounded p-1.5 text-light-secondary-ink hover:bg-light-surface hover:text-light-on-canvas dark:text-dark-secondary-ink dark:hover:bg-dark-surface dark:hover:text-dark-on-canvas"
+            className="rounded p-1.5 text-light-secondary-ink transition-colors hover:bg-light-surface hover:text-light-on-canvas dark:text-dark-secondary-ink dark:hover:bg-dark-surface dark:hover:text-dark-on-canvas"
           >
-            <Settings className="h-4 w-4" />
+            <Settings className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </header>
 
         {/* Collapsible Endpoint Settings */}
         {showSettings ? (
-          <div className="flex flex-col gap-2 border-b border-light-border bg-light-surface p-3 dark:border-dark-border dark:bg-dark-surface">
-            <label className="flex flex-col gap-1 font-mono text-[11px] text-light-secondary-ink dark:text-dark-secondary-ink">
+          <div className="flex flex-col gap-2.5 border-b border-light-border bg-light-surface p-3 dark:border-dark-border dark:bg-dark-surface">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => saveSettings(PROD_API_URL, PROD_WEB_URL)}
+                className="flex-1 rounded border border-light-border bg-light-canvas px-2 py-1 font-mono text-[10.5px] hover:bg-light-surface dark:border-dark-border dark:bg-dark-canvas"
+              >
+                Use Render (Prod)
+              </button>
+              <button
+                type="button"
+                onClick={() => saveSettings(LOCAL_API_URL, LOCAL_WEB_URL)}
+                className="flex-1 rounded border border-light-border bg-light-canvas px-2 py-1 font-mono text-[10.5px] hover:bg-light-surface dark:border-dark-border dark:bg-dark-canvas"
+              >
+                Use Localhost
+              </button>
+            </div>
+            <label className="flex flex-col gap-1 font-mono text-[10.5px] text-light-secondary-ink dark:text-dark-secondary-ink">
               API ORIGIN
               <input
                 type="url"
@@ -271,7 +322,7 @@ export function App() {
                 className="rounded border border-light-border bg-light-canvas px-2 py-1 font-mono text-[11px] text-light-on-canvas dark:border-dark-border dark:bg-dark-canvas dark:text-dark-on-canvas"
               />
             </label>
-            <label className="flex flex-col gap-1 font-mono text-[11px] text-light-secondary-ink dark:text-dark-secondary-ink">
+            <label className="flex flex-col gap-1 font-mono text-[10.5px] text-light-secondary-ink dark:text-dark-secondary-ink">
               WEB DASHBOARD ORIGIN
               <input
                 type="url"
@@ -282,7 +333,7 @@ export function App() {
             </label>
             <button
               type="button"
-              onClick={saveSettings}
+              onClick={() => saveSettings()}
               className="rounded bg-light-primary px-3 py-1.5 text-[12px] font-medium text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary"
             >
               Save Endpoints
@@ -296,21 +347,24 @@ export function App() {
             type="button"
             disabled={!prContext || isAuditing}
             onClick={() => void handleAuditPr()}
-            className="w-full rounded bg-light-primary px-3 py-2 text-[13px] font-medium text-light-on-primary transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
+            className="inline-flex w-full items-center justify-center gap-2 rounded bg-light-primary px-3 py-2 text-[13px] font-medium text-light-on-primary transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
           >
-            {isAuditing ? "Auditing PR..." : "Audit Current PR"}
+            {isAuditing ? <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} /> : null}
+            <span>{isAuditing ? "Auditing PR..." : "Audit Current PR"}</span>
           </button>
           <div className="flex items-center justify-between font-mono text-[11px] text-light-secondary-ink tabular-nums dark:text-dark-secondary-ink">
             <span>
               {prContext
                 ? `head: ${prContext.headSha.slice(0, 7)} · ${prContext.files.length} files`
-                : "Open a GitHub PR page"}
+                : isGitHubPrTab
+                  ? "Refresh tab to attach"
+                  : "Open a GitHub PR page"}
             </span>
             <span>{statusNote}</span>
           </div>
         </section>
 
-        {/* Mini 4-Step Progress Bar */}
+        {/* Minimal 4-Segment Progress Bar */}
         <section className="border-b border-light-border px-3 py-2.5 dark:border-dark-border">
           <div className="grid grid-cols-4 gap-1.5">
             {(
@@ -322,38 +376,59 @@ export function App() {
               ] as const
             ).map((seg) => (
               <div key={seg.key} className="flex flex-col gap-1">
-                <div className={`h-1.5 rounded-full ${segmentColor(stages[seg.key])}`} />
-                <div className="flex items-center justify-between font-mono text-[10px]">
-                  <span>{seg.label}</span>
-                  <span className={`h-1.5 w-1.5 rounded-full ${dotColor(stages[seg.key])}`} />
-                </div>
+                <div className={`h-1 rounded-full transition-colors duration-200 ${segmentColor(stages[seg.key])}`} />
+                <span className="font-mono text-[10px] tracking-wider text-light-secondary-ink dark:text-dark-secondary-ink">
+                  {seg.label}
+                </span>
               </div>
             ))}
           </div>
         </section>
 
+        {slowEngine ? (
+          <div className="mx-3 mt-3 flex items-center gap-2 rounded border border-light-border bg-light-surface px-2.5 py-2 font-mono text-[11px] text-light-secondary-ink dark:border-dark-border dark:bg-dark-surface dark:text-dark-secondary-ink">
+            <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+            <span>Waking sandbox engine (~20s)...</span>
+          </div>
+        ) : null}
+
         {error ? (
-          <div className="m-3 rounded border border-error/40 bg-light-error-container p-2.5 font-mono text-[11px] text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container">
+          <div className="m-3 rounded border border-error/30 bg-light-error-container p-2.5 font-mono text-[11px] leading-4 text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container">
             {error}
           </div>
         ) : null}
 
         {/* Scrollable Findings List */}
         <section className="flex flex-col gap-2.5 p-3">
+          {isAuditing && findings.length === 0 && !proposal ? (
+            <div className="flex flex-col gap-2.5">
+              {[0, 1].map((i) => (
+                <div
+                  key={i}
+                  className="flex flex-col gap-2 rounded border border-light-border bg-light-surface p-3 dark:border-dark-border dark:bg-dark-surface"
+                >
+                  <div className="skeleton-shimmer h-3.5 w-3/4 rounded-sm" />
+                  <div className="skeleton-shimmer h-3 w-1/2 rounded-sm" />
+                  <div className="skeleton-shimmer h-3 w-1/3 rounded-sm" />
+                </div>
+              ))}
+            </div>
+          ) : null}
+
           {findings.map((f, idx) => (
             <article
               key={`${f.ruleId}-${f.line}-${idx}`}
               className="flex flex-col gap-1.5 rounded border border-light-border bg-light-surface p-3 dark:border-dark-border dark:bg-dark-surface"
             >
-              <div className="flex items-center gap-1.5">
-                <span
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    f.severity === "critical" ? "bg-error" : "bg-warning"
-                  }`}
-                />
-                <h2 className="text-[12px] font-semibold">
+              <div className="flex items-start justify-between gap-2">
+                <h2 className="text-[12px] font-semibold leading-4">
                   {f.ruleId} · {f.message.slice(0, 56)}
                 </h2>
+                <span
+                  className={`shrink-0 rounded-sm px-1.5 py-0.5 font-mono text-[9.5px] font-medium uppercase ${severityBadgeClass(f.severity)}`}
+                >
+                  {f.severity}
+                </span>
               </div>
               <span className="font-mono text-[11px] text-light-secondary-ink tabular-nums dark:text-dark-secondary-ink">
                 {f.file}:{f.line}
@@ -378,19 +453,19 @@ export function App() {
               key={`llm-${idx}`}
               className="flex flex-col gap-1.5 rounded border border-light-border bg-light-surface p-3 dark:border-dark-border dark:bg-dark-surface"
             >
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <h2 className="text-[12px] font-semibold leading-4">{f.title}</h2>
                 <span
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    f.severity === "critical" ? "bg-error" : "bg-warning"
-                  }`}
-                />
-                <h2 className="text-[12px] font-semibold">{f.title}</h2>
+                  className={`shrink-0 rounded-sm px-1.5 py-0.5 font-mono text-[9.5px] font-medium uppercase ${severityBadgeClass(f.severity)}`}
+                >
+                  {f.severity}
+                </span>
               </div>
               <span className="font-mono text-[11px] text-light-secondary-ink tabular-nums dark:text-dark-secondary-ink">
                 {f.file}
                 {f.line ? `:${f.line}` : ""}
               </span>
-              <p className="text-[11px] text-light-secondary-ink dark:text-dark-secondary-ink">
+              <p className="text-[11px] leading-4 text-light-secondary-ink dark:text-dark-secondary-ink">
                 {f.explanation}
               </p>
               {f.line ? (
@@ -412,7 +487,7 @@ export function App() {
             <article className="flex flex-col gap-2 rounded border border-light-border bg-light-canvas p-3 dark:border-dark-border dark:bg-dark-canvas">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[11px] font-semibold">{proposal.toolName}</span>
-                <span className="font-mono text-[10px] uppercase">{proposal.status}</span>
+                <span className="font-mono text-[10px] uppercase tracking-wider">{proposal.status}</span>
               </div>
               <span className="truncate font-mono text-[10px] text-light-secondary-ink dark:text-dark-secondary-ink">
                 {proposal.targetPath}
@@ -441,10 +516,12 @@ export function App() {
           ) : null}
 
           {!isAuditing && findings.length === 0 && !runRecord?.llmReport?.findings.length && !proposal ? (
-            <p className="py-6 text-center font-mono text-[11px] text-light-secondary-ink dark:text-dark-secondary-ink">
+            <p className="py-6 text-center font-mono text-[11px] leading-5 text-light-secondary-ink dark:text-dark-secondary-ink">
               {prContext
                 ? "Click Audit Current PR to run SentinX against this diff."
-                : "Navigate to github.com/:owner/:repo/pull/:num to begin."}
+                : isGitHubPrTab
+                  ? "Refresh this GitHub PR tab once so SentinX can attach and extract the diff."
+                  : "Navigate to github.com/:owner/:repo/pull/:num to begin."}
             </p>
           ) : null}
         </section>
@@ -463,7 +540,7 @@ export function App() {
             className="inline-flex items-center gap-0.5 hover:underline"
           >
             <span>Open Trace</span>
-            <ArrowUpRight className="h-3 w-3" />
+            <ArrowUpRight className="h-3 w-3" strokeWidth={1.75} />
           </a>
         ) : null}
       </footer>
