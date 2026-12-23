@@ -84,7 +84,18 @@ function isOriginAllowed(origin: string | undefined, allowedOrigins: readonly st
   if (origin.startsWith("chrome-extension://")) {
     return true;
   }
-  return allowedOrigins.includes(origin);
+  return allowedOrigins.some((pattern) => {
+    if (pattern === origin) {
+      return true;
+    }
+    if (pattern.includes("*")) {
+      const escaped = pattern
+        .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+        .replaceAll("*", "[a-zA-Z0-9.-]+");
+      return new RegExp(`^${escaped}$`).test(origin);
+    }
+    return false;
+  });
 }
 
 export async function buildServer(): Promise<FastifyInstance> {
@@ -99,11 +110,7 @@ export async function buildServer(): Promise<FastifyInstance> {
 
   await app.register(cors, {
     origin: (origin, callback) => {
-      if (isOriginAllowed(origin, allowedOrigins)) {
-        callback(null, true);
-        return;
-      }
-      callback(new Error(`Origin '${origin ?? "unknown"}' not allowed by CORS`), false);
+      callback(null, isOriginAllowed(origin, allowedOrigins));
     },
     methods: ["GET", "POST", "OPTIONS", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization", "x-governance-key", "x-hub-signature-256"],
