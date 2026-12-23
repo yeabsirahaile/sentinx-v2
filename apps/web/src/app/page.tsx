@@ -32,6 +32,7 @@ import {
   fetchSandboxFixtures,
   getLangfuseTraceUrl,
   getRunStreamUrl,
+  resolveLangfuseProjectId,
   runSandboxFixture,
   type SandboxFixture,
 } from "@/lib/api";
@@ -106,6 +107,7 @@ export default function SandboxPage() {
   const [activeProposal, setActiveProposal] = useState<McpProposal | null>(null);
   const [deciding, setDeciding] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [langfuseProjectId, setLangfuseProjectId] = useState<string | null>(null);
 
   const eventSourceRef = useRef<EventSource | null>(null);
 
@@ -118,6 +120,9 @@ export default function SandboxPage() {
 
   useEffect(() => {
     let mounted = true;
+    void resolveLangfuseProjectId().then((pid) => {
+      if (mounted) setLangfuseProjectId(pid);
+    });
     fetchSandboxFixtures(setSlowEngine)
       .then((list) => {
         if (!mounted) return;
@@ -786,7 +791,7 @@ export default function SandboxPage() {
           )}
           {activeRun?.langfuseTraceId ? (
             <a
-              href={getLangfuseTraceUrl(activeRun.langfuseTraceId)}
+              href={getLangfuseTraceUrl(activeRun.langfuseTraceId, langfuseProjectId)}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 hover:underline"

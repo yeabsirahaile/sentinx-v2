@@ -16,6 +16,33 @@ export const LANGFUSE_BASE_URL = (
   process.env.NEXT_PUBLIC_LANGFUSE_URL ?? "https://cloud.langfuse.com"
 ).replace(/\/+$/, "");
 
+let cachedLangfuseProjectId: string | null =
+  process.env.NEXT_PUBLIC_LANGFUSE_PROJECT_ID?.trim() || null;
+
+export async function resolveLangfuseProjectId(): Promise<string | null> {
+  if (cachedLangfuseProjectId) {
+    return cachedLangfuseProjectId;
+  }
+  try {
+    const health = await apiFetch<{ langfuseProjectId?: string | null }>("/health");
+    if (health.langfuseProjectId) {
+      cachedLangfuseProjectId = health.langfuseProjectId;
+      return cachedLangfuseProjectId;
+    }
+  } catch {
+    // Ignore transient health lookup failure
+  }
+  return null;
+}
+
+export function getLangfuseTraceUrl(traceId: string, projectId?: string | null): string {
+  const effectiveProjectId = projectId ?? cachedLangfuseProjectId;
+  if (effectiveProjectId) {
+    return `${LANGFUSE_BASE_URL}/project/${encodeURIComponent(effectiveProjectId)}/traces/${encodeURIComponent(traceId)}`;
+  }
+  return `${LANGFUSE_BASE_URL}/trace/${encodeURIComponent(traceId)}`;
+}
+
 export interface SandboxFixture {
   id: "pr-101" | "pr-102" | "pr-103";
   repo: string;
@@ -116,10 +143,6 @@ async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<
 
 export function getRunStreamUrl(runId: string): string {
   return `${API_BASE_URL}/api/runs/${encodeURIComponent(runId)}/stream`;
-}
-
-export function getLangfuseTraceUrl(traceId: string): string {
-  return `${LANGFUSE_BASE_URL}/trace/${encodeURIComponent(traceId)}`;
 }
 
 export async function fetchSandboxFixtures(onSlow?: (slow: boolean) => void): Promise<SandboxFixture[]> {

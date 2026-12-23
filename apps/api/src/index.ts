@@ -129,10 +129,20 @@ export async function buildServer(): Promise<FastifyInstance> {
   app.get("/health", async (_request, reply) => {
     const [db, redis] = await Promise.all([checkDatabaseHealth(), checkRedisHealth()]);
     const healthy = db.ok && redis.ok;
+    const rawProjectCandidate = config.LANGFUSE_PUBLIC_KEY?.trim() ?? "";
+    const langfuseProjectId =
+      rawProjectCandidate &&
+      !rawProjectCandidate.startsWith("pk-lf-") &&
+      !rawProjectCandidate.startsWith("sk-lf-")
+        ? rawProjectCandidate
+        : null;
+
     return reply.code(healthy ? 200 : 503).send({
       status: healthy ? "ok" : "degraded",
       service: "sentinx-api",
       workerCoLocated: config.RUN_WORKER,
+      langfuseProjectId,
+      langfuseBaseUrl: config.LANGFUSE_BASE_URL,
       checks: {
         postgres: db,
         redis,

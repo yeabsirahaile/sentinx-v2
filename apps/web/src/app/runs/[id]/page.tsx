@@ -11,7 +11,7 @@ import {
   SlowEngineBanner,
   StatusPill,
 } from "@/components/StatusPrimitives";
-import { fetchRunById, getLangfuseTraceUrl } from "@/lib/api";
+import { fetchRunById, getLangfuseTraceUrl, resolveLangfuseProjectId } from "@/lib/api";
 
 type InspectorTab = "retrieval" | "zod" | "waterfall";
 
@@ -30,11 +30,15 @@ export default function RunInspectorPage() {
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [langfuseProjectId, setLangfuseProjectId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!runId) return;
     let active = true;
     setLoading(true);
+    void resolveLangfuseProjectId().then((pid) => {
+      if (active) setLangfuseProjectId(pid);
+    });
     fetchRunById(runId, setSlow)
       .then((data) => {
         if (active) setRun(data);
@@ -134,7 +138,7 @@ export default function RunInspectorPage() {
             ) : null}
             {run?.langfuseTraceId ? (
               <a
-                href={getLangfuseTraceUrl(run.langfuseTraceId)}
+                href={getLangfuseTraceUrl(run.langfuseTraceId, langfuseProjectId)}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 rounded border border-light-border bg-light-canvas px-3 py-1 text-[12px] font-medium text-light-on-canvas transition-colors hover:bg-light-surface dark:border-dark-border dark:bg-dark-canvas dark:text-dark-on-canvas dark:hover:bg-dark-surface"
