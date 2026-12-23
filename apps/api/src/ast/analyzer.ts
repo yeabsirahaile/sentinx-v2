@@ -27,6 +27,13 @@ const HIGH_CONFIDENCE_SECRET_PATTERNS: ReadonlyArray<{ label: string; regex: Reg
   },
 ];
 
+const TEST_FILE_PATTERN =
+  /(?:^|\/)(?:tests?|__tests__|fixtures?|__mocks__|mocks?)(?:\/|$)|\.(?:test|spec)\.[cm]?[jt]sx?$|Test\.[cm]?[jt]sx?$/i;
+
+export function isTestFilePath(filePath: string): boolean {
+  return TEST_FILE_PATTERN.test(filePath.replaceAll("\\", "/"));
+}
+
 const SENSITIVE_NAME_PATTERN =
   /(?:api[_-]?key|secret|token|password|passwd|private[_-]?key|access[_-]?key|client[_-]?secret|auth[_-]?token|webhook[_-]?secret|db[_-]?password|signing[_-]?secret)/i;
 
@@ -173,17 +180,21 @@ function checkHardcodedSecret(
     !/^https?:\/\//i.test(literalValue) &&
     !literalValue.includes(" ")
   ) {
+    const inTestFile = isTestFilePath(filePath);
     addFinding({
       ruleId: "SEC-001",
-      severity: "critical",
+      severity: inTestFile ? "low" : "critical",
       category: "security",
       file: filePath,
       line,
       column,
-      message: `Hardcoded secret value assigned to sensitive identifier '${sensitiveName}'.`,
+      message: inTestFile
+        ? `Mock/literal credential assigned to '${sensitiveName}' inside test file (verify it is not a real secret).`
+        : `Hardcoded secret value assigned to sensitive identifier '${sensitiveName}'.`,
       snippet: `${sensitiveName} = "${maskSecret(literalValue)}"`,
-      remediation:
-        "Move this secret into environment configuration (e.g., process.env) and never commit raw credentials to source control.",
+      remediation: inTestFile
+        ? "Confirm this test value is synthetic and never copied from production."
+        : "Move this secret into environment configuration (e.g., process.env) and never commit raw credentials to source control.",
     });
   }
 }

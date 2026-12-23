@@ -59,6 +59,20 @@ describe("SentinX v2 Stage 1 — ts-morph AST Analyzer", () => {
     expect(result.findings[0]?.snippet).not.toContain("super_secret_webhook_value_999");
   });
 
+  it("downgrades generic secret literals inside test files so they do not falsely short-circuit", () => {
+    const testFixture = `
+      const JWT_AUTH_TOKEN = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg";
+      export const sample = { JWT_AUTH_TOKEN };
+    `;
+    const result = auditSourceCode("tests/unit/HttpUtilsTest.ts", testFixture);
+
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]?.ruleId).toBe("SEC-001");
+    expect(result.findings[0]?.severity).toBe("low");
+    expect(result.criticalCount).toBe(0);
+    expect(result.shortCircuited).toBe(false);
+  });
+
   it("detects eval(), new Function(), and string setTimeout()", () => {
     const code = `
       export function runUnsafe(expr: string) {
