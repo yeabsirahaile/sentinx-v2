@@ -20,7 +20,7 @@ interface PrContext {
 type SegState = "idle" | "running" | "ok" | "warn" | "error";
 
 const PROD_API_URL = "https://sentinx-v2.onrender.com";
-const PROD_WEB_URL = "https://sentinx-v2-git-main-yeabsiras-projects-5bb56b42.vercel.app";
+const PROD_WEB_URL = "https://sentinx.yeab.dev";
 const LOCAL_API_URL = "http://localhost:3001";
 const LOCAL_WEB_URL = "http://localhost:3000";
 
@@ -537,6 +537,12 @@ export function App() {
             href={`${webUrl}/runs/${runId}`}
             target="_blank"
             rel="noreferrer"
+            onClick={(e) => {
+              if (chrome.tabs?.create) {
+                e.preventDefault();
+                void chrome.tabs.create({ url: `${webUrl}/runs/${runId}` });
+              }
+            }}
             className="inline-flex items-center gap-0.5 hover:underline"
           >
             <span>Open Trace</span>

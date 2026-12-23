@@ -9,10 +9,17 @@ import { Skeleton } from "./StatusPrimitives";
 import { ThemeToggle } from "./ThemeToggle";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Sandbox", match: (p: string) => p === "/" || p.startsWith("/runs/") },
+  { href: "/", label: "Sandbox", match: (p: string) => p === "/" },
   { href: "/knowledge", label: "ADR Index", match: (p: string) => p.startsWith("/knowledge") },
   { href: "/governance", label: "Governance & Evals", match: (p: string) => p.startsWith("/governance") },
 ];
+
+function getContextBadge(pathname: string): string {
+  if (pathname.startsWith("/runs/")) return "RUN INSPECTOR";
+  if (pathname.startsWith("/knowledge")) return "ADR INDEX";
+  if (pathname.startsWith("/governance")) return "GOVERNANCE";
+  return "SANDBOX";
+}
 
 export function AppHeader() {
   const pathname = usePathname();
@@ -63,7 +70,7 @@ export function AppHeader() {
               sentinx
             </span>
             <span className="hidden items-center rounded-sm border border-light-border bg-light-surface px-2 py-0.5 font-mono text-[10.5px] font-medium tracking-wider text-light-secondary-ink sm:inline-flex dark:border-dark-border dark:bg-dark-surface dark:text-dark-secondary-ink">
-              SANDBOX
+              {getContextBadge(pathname)}
             </span>
           </Link>
 
@@ -85,6 +92,11 @@ export function AppHeader() {
                 </Link>
               );
             })}
+            {pathname.startsWith("/runs/") ? (
+              <span className="flex h-full items-center border-b-[1.5px] border-light-primary text-[13px] font-medium text-light-on-canvas dark:border-dark-primary dark:text-dark-on-canvas">
+                Run Inspector
+              </span>
+            ) : null}
           </nav>
 
           {/* Right: CI evals badge, Chrome Extension guide trigger, theme toggle */}
