@@ -81,6 +81,55 @@ export function App() {
     }
   }, []);
 
+  const syncActiveTabPr = useCallback(() => {
+    chrome.tabs?.query({ active: true, currentWindow: true }, (tabs) => {
+      const tab = tabs[0];
+      const tabId = tab?.id;
+      const tabUrl = tab?.url ?? "";
+      const urlMatch = tabUrl.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/);
+
+      if (!urlMatch?.[1] || !urlMatch[2]) {
+        setIsGitHubPrTab(false);
+        setPrContext(null);
+        return;
+      }
+
+      const repo = urlMatch[1];
+      const prNumber = Number(urlMatch[2]);
+      setIsGitHubPrTab(true);
+
+      // Immediately seed PR identity from tab.url so NO refresh or reopen is ever needed!
+      const fallbackContext: PrContext = {
+        repo,
+        prNumber,
+        headSha: `pr${prNumber}head`,
+        title: (tab?.title ?? `PR #${prNumber}`).replace(/\s*·\s*Pull Request.*$/i, "").trim(),
+        url: tabUrl,
+        files: [],
+        rawDiff: "",
+      };
+
+      setPrContext((prev) => {
+        if (prev && prev.repo === repo && prev.prNumber === prNumber) {
+          return prev;
+        }
+        return fallbackContext;
+      });
+
+      if (!tabId) return;
+      chrome.tabs.sendMessage(tabId, { type: "EXTRACT_PR_CONTEXT" }, (resp) => {
+        if (chrome.runtime.lastError) {
+          // Content script not attached yet (e.g., tab pre-dates extension reload);
+          // keep URL-derived context so backend fetches the real diff from GitHub API!
+          return;
+        }
+        if (resp?.context) {
+          setPrContext(resp.context as PrContext);
+        }
+      });
+    });
+  }, []);
+
   useEffect(() => {
     chrome.storage?.local.get(["sentinxApiUrl", "sentinxWebUrl"], (items) => {
       if (typeof items.sentinxApiUrl === "string" && items.sentinxApiUrl.trim()) {
@@ -91,22 +140,28 @@ export function App() {
       }
     });
 
-    chrome.tabs?.query({ active: true, currentWindow: true }, (tabs) => {
-      const tab = tabs[0];
-      const tabId = tab?.id;
-      const tabUrl = tab?.url ?? "";
-      setIsGitHubPrTab(/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(tabUrl));
-      if (!tabId) return;
-      chrome.tabs.sendMessage(tabId, { type: "EXTRACT_PR_CONTEXT" }, (resp) => {
-        if (chrome.runtime.lastError) return;
-        if (resp?.context) {
-          setPrContext(resp.context as PrContext);
-        }
-      });
-    });
+    syncActiveTabPr();
 
-    return () => closeStream();
-  }, [closeStream]);
+    const handleTabActivated = () => syncActiveTabPr();
+    const handleTabUpdated = (
+      _tabId: number,
+      changeInfo: chrome.tabs.TabChangeInfo,
+      tab: chrome.tabs.Tab,
+    ) => {
+      if (tab.active && (changeInfo.url || changeInfo.status === "complete")) {
+        syncActiveTabPr();
+      }
+    };
+
+    chrome.tabs?.onActivated?.addListener(handleTabActivated);
+    chrome.tabs?.onUpdated?.addListener(handleTabUpdated);
+
+    return () => {
+      chrome.tabs?.onActivated?.removeListener(handleTabActivated);
+      chrome.tabs?.onUpdated?.removeListener(handleTabUpdated);
+      closeStream();
+    };
+  }, [closeStream, syncActiveTabPr]);
 
   const saveSettings = (nextApi = apiUrl, nextWeb = webUrl) => {
     const cleanApi = nextApi.trim().replace(/\/+$/, "") || PROD_API_URL;
@@ -208,6 +263,11 @@ export function App() {
                 if (full) {
                   setRunRecord(full);
                   setFindings(full.astFindings);
+                  setPrContext((prev) =>
+                    prev && prev.repo === full.repo && prev.prNumber === full.prNumber
+                      ? { ...prev, headSha: full.headSha }
+                      : prev,
+                  );
                 }
               });
           } else if (ev.type === "run_failed") {
@@ -355,10 +415,10 @@ export function App() {
           <div className="flex items-center justify-between font-mono text-[11px] text-light-secondary-ink tabular-nums dark:text-dark-secondary-ink">
             <span>
               {prContext
-                ? `head: ${prContext.headSha.slice(0, 7)} · ${prContext.files.length} files`
-                : isGitHubPrTab
-                  ? "Refresh tab to attach"
-                  : "Open a GitHub PR page"}
+                ? prContext.files.length > 0
+                  ? `head: ${prContext.headSha.slice(0, 7)} · ${prContext.files.length} files`
+                  : `head: ${prContext.headSha.slice(0, 7)} · diff via API`
+                : "Open a GitHub PR page"}
             </span>
             <span>{statusNote}</span>
           </div>

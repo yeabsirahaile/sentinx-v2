@@ -12,6 +12,7 @@ import { getConfig } from "./config.js";
 import { searchAdrs } from "./db/hybridSearch.js";
 import { checkDatabaseHealth, closeDatabasePool } from "./db/pool.js";
 import { createOrGetAuditRun, getAuditRunById } from "./db/runsRepository.js";
+import { fetchGitHubPullRequest } from "./github/fetchPr.js";
 import { shutdownTelemetry } from "./llm/telemetry.js";
 import {
   buildJobIdentifiers,
@@ -153,7 +154,29 @@ export async function buildServer(): Promise<FastifyInstance> {
     }
 
     const body = parsed.data;
-    const { idempotencyKey } = buildJobIdentifiers(body.repo, body.prNumber, body.headSha);
+    let effectiveHeadSha = body.headSha;
+    let effectiveTitle = body.title;
+    let effectiveFiles = body.files;
+    let effectiveRawDiff = body.rawDiff;
+
+    // When triggered from Chrome extension (or webhook) without inline diff content,
+    // hydrate real head SHA, title, and changed file patches from GitHub's public REST API.
+    const needsGitHubFetch =
+      effectiveFiles.length === 0 &&
+      effectiveRawDiff.trim().length === 0 &&
+      (body.source === "extension" || body.source === "webhook");
+
+    if (needsGitHubFetch) {
+      const fetched = await fetchGitHubPullRequest(body.repo, body.prNumber);
+      if (fetched) {
+        effectiveHeadSha = fetched.headSha;
+        effectiveTitle = fetched.title || effectiveTitle;
+        effectiveFiles = fetched.files;
+        effectiveRawDiff = fetched.rawDiff;
+      }
+    }
+
+    const { idempotencyKey } = buildJobIdentifiers(body.repo, body.prNumber, effectiveHeadSha);
 
     const effectiveKey = body.forceFresh
       ? `${idempotencyKey}:fresh-${Date.now()}`
@@ -163,7 +186,7 @@ export async function buildServer(): Promise<FastifyInstance> {
       idempotencyKey: effectiveKey,
       repo: body.repo,
       prNumber: body.prNumber,
-      headSha: body.headSha,
+      headSha: effectiveHeadSha,
       source: body.source,
     });
 
@@ -181,11 +204,11 @@ export async function buildServer(): Promise<FastifyInstance> {
       idempotencyKey: run.idempotencyKey,
       repo: body.repo,
       prNumber: body.prNumber,
-      headSha: body.headSha,
+      headSha: effectiveHeadSha,
       source: body.source,
-      title: body.title,
-      rawDiff: body.rawDiff,
-      files: body.files,
+      title: effectiveTitle,
+      rawDiff: effectiveRawDiff,
+      files: effectiveFiles,
       shortCircuitOnCritical: body.shortCircuitOnCritical,
       forceFresh: body.forceFresh,
     });

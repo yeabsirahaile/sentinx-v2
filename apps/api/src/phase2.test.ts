@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { computeRrfScore, RRF_K } from "./db/hybridSearch.js";
+import { buildFtsOrQuery, computeRrfScore, RRF_K } from "./db/hybridSearch.js";
+import { extractCodeFromPatch } from "./github/fetchPr.js";
 import {
   buildAuditPrompt,
   detectPromptInjectionPatterns,
@@ -24,6 +25,26 @@ describe("Phase 2 — Hybrid RAG RRF Math & Vector Normalization", () => {
     expect(computeRrfScore(null, null)).toBe(0);
     // Dual-hit rank (4, 5) outranks single-hit rank (1, null)
     expect(computeRrfScore(4, 5)).toBeGreaterThan(computeRrfScore(1, null));
+  });
+
+  it("builds safe OR-joined tsquery expressions for real PR titles and diffs", () => {
+    const q = buildFtsOrQuery("docs: clarify password reset failures and database transactions - #13597");
+    expect(q).toContain("database");
+    expect(q).toContain("transactions");
+    expect(q).toContain(" | ");
+    expect(q).not.toContain("13597");
+    expect(buildFtsOrQuery("!!! --- 123")).toBe("");
+  });
+
+  it("reconstructs added and context code lines from unified GitHub patches", () => {
+    const patch = [
+      "@@ -1,3 +1,4 @@",
+      " export function a() {",
+      "-  return 1;",
+      "+  return 2;",
+      " }",
+    ].join("\n");
+    expect(extractCodeFromPatch(patch)).toBe("export function a() {\n  return 2;\n}");
   });
 
   it("L2-normalizes truncated embeddings to unit norm", () => {

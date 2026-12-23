@@ -41,6 +41,33 @@ export function computeRrfScore(
   return vecPart + ftsPart;
 }
 
+const FTS_STOPWORDS = new Set([
+  "the", "and", "for", "with", "that", "this", "from", "are", "not", "was", "but", "have",
+  "has", "had", "will", "can", "all", "our", "out", "into", "when", "then", "also", "docs",
+  "feat", "fix", "chore", "refactor", "test", "add", "update", "remove", "file", "diff",
+  "const", "let", "var", "return", "export", "import", "async", "await", "function", "true", "false",
+]);
+
+/**
+ * Converts free-form PR diff/title text into a safe OR-joined PostgreSQL tsquery
+ * expression (e.g. "webhook | hmac | idempotency | transaction") so BM25 ranks
+ * partial technical matches instead of returning 0 rows when one token is absent.
+ */
+export function buildFtsOrQuery(rawText: string, maxTerms = 16): string {
+  const seen = new Set<string>();
+  const matches = rawText.toLowerCase().match(/[a-z][a-z0-9]{2,31}/g) ?? [];
+  for (const token of matches) {
+    if (FTS_STOPWORDS.has(token)) {
+      continue;
+    }
+    seen.add(token);
+    if (seen.size >= maxTerms) {
+      break;
+    }
+  }
+  return Array.from(seen).join(" | ");
+}
+
 export const HYBRID_SEARCH_SQL = `
 WITH vec AS (
   SELECT
@@ -54,13 +81,13 @@ WITH vec AS (
 fts AS (
   SELECT
     id,
-    ts_rank_cd(tsv, plainto_tsquery('english', $2)) AS fts_score,
+    ts_rank_cd(tsv, to_tsquery('english', $2)) AS fts_score,
     ROW_NUMBER() OVER (
-      ORDER BY ts_rank_cd(tsv, plainto_tsquery('english', $2)) DESC
+      ORDER BY ts_rank_cd(tsv, to_tsquery('english', $2)) DESC
     ) AS fts_rank
   FROM adr_chunks
-  WHERE tsv @@ plainto_tsquery('english', $2)
-  ORDER BY ts_rank_cd(tsv, plainto_tsquery('english', $2)) DESC
+  WHERE $2 <> '' AND tsv @@ to_tsquery('english', $2)
+  ORDER BY ts_rank_cd(tsv, to_tsquery('english', $2)) DESC
   LIMIT $3
 )
 SELECT
@@ -113,17 +140,17 @@ SELECT
   c.content_hash,
   NULL::bigint AS vector_rank,
   ROW_NUMBER() OVER (
-    ORDER BY ts_rank_cd(c.tsv, plainto_tsquery('english', $1)) DESC
+    ORDER BY ts_rank_cd(c.tsv, to_tsquery('english', $1)) DESC
   ) AS fts_rank,
   NULL::double precision AS vector_similarity,
-  ts_rank_cd(c.tsv, plainto_tsquery('english', $1)) AS fts_score,
+  ts_rank_cd(c.tsv, to_tsquery('english', $1)) AS fts_score,
   1.0 / (
     60.0 + ROW_NUMBER() OVER (
-      ORDER BY ts_rank_cd(c.tsv, plainto_tsquery('english', $1)) DESC
+      ORDER BY ts_rank_cd(c.tsv, to_tsquery('english', $1)) DESC
     )
   ) AS rrf_score
 FROM adr_chunks c
-WHERE c.tsv @@ plainto_tsquery('english', $1)
+WHERE $1 <> '' AND c.tsv @@ to_tsquery('english', $1)
 ORDER BY fts_score DESC
 LIMIT $2;
 `;
@@ -155,14 +182,14 @@ export function mapSearchRowToRagChunk(row: HybridSearchRow): RagChunk {
 export async function searchAdrs(params: SearchAdrsParams): Promise<RagChunk[]> {
   const mode: SearchMode = params.mode ?? "hybrid";
   const limit = Math.max(1, Math.min(20, params.limit ?? 6));
-  const queryText = params.queryText.trim();
+  const ftsQuery = buildFtsOrQuery(params.queryText.trim());
   const pool = getPool();
 
   if (mode === "bm25") {
-    if (queryText.length === 0) {
+    if (ftsQuery.length === 0) {
       return [];
     }
-    const res = await pool.query<HybridSearchRow>(BM25_ONLY_SEARCH_SQL, [queryText, limit]);
+    const res = await pool.query<HybridSearchRow>(BM25_ONLY_SEARCH_SQL, [ftsQuery, limit]);
     return res.rows.map(mapSearchRowToRagChunk);
   }
 
@@ -178,7 +205,7 @@ export async function searchAdrs(params: SearchAdrsParams): Promise<RagChunk[]> 
 
   const res = await pool.query<HybridSearchRow>(HYBRID_SEARCH_SQL, [
     vectorLiteral,
-    queryText,
+    ftsQuery,
     CANDIDATE_LIMIT,
     limit,
   ]);
