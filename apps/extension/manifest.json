@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "SentinX v2 — PR Governance Side Panel",
+  "version": "0.1.0",
+  "description": "Audit active GitHub Pull Requests with deterministic AST rules, Hybrid RAG ADRs, and human-in-the-loop MCP gating.",
+  "permissions": ["sidePanel", "activeTab", "storage"],
+  "host_permissions": [
+    "https://github.com/*",
+    "http://localhost:3001/*",
+    "https://*.onrender.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/index.html"
+  },
+  "action": {
+    "default_title": "Open SentinX Side Panel"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*/*/pull/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

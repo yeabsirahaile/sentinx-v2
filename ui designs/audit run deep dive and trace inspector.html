@@ -1,0 +1,462 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SentinX — Audit Run Deep-Dive &amp; Trace Inspector</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#16A34A',
+        'warning': '#D97706',
+        'error': '#DC2626',
+        'light-canvas': '#FFFFFF',
+        'light-on-canvas': '#111111',
+        'light-surface': '#FAFAFA',
+        'light-on-surface': '#111111',
+        'light-primary': '#111111',
+        'light-on-primary': '#FFFFFF',
+        'light-secondary-ink': '#525252',
+        'light-border': '#E5E5E5',
+        'light-success-container': '#F0FDF4',
+        'light-on-success-container': '#14532D',
+        'light-warning-container': '#FFFBEB',
+        'light-on-warning-container': '#78350F',
+        'light-error-container': '#FEF2F2',
+        'light-on-error-container': '#7F1D1D',
+        'dark-canvas': '#0A0A0A',
+        'dark-on-canvas': '#F5F5F5',
+        'dark-surface': '#121212',
+        'dark-on-surface': '#F5F5F5',
+        'dark-primary': '#F5F5F5',
+        'dark-on-primary': '#0A0A0A',
+        'dark-secondary-ink': '#A3A3A3',
+        'dark-border': '#262626',
+        'dark-success-container': '#052E16',
+        'dark-on-success-container': '#86EFAC',
+        'dark-warning-container': '#451A03',
+        'dark-on-warning-container': '#FCD34D',
+        'dark-error-container': '#450A0A',
+        'dark-on-error-container': '#FCA5A5',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '8px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'card-padding': '24px',
+        'card-padding-lg': '28px',
+        'nav-height': '56px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-xs': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'panel-transition': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-transition': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-transition': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-canvas dark:bg-dark-canvas text-light-on-canvas dark:text-dark-on-canvas font-body antialiased selection:bg-light-primary selection:text-light-on-primary dark:selection:bg-dark-primary dark:selection:text-dark-on-primary">
+  <div class="min-h-[1024px] flex flex-col bg-light-canvas dark:bg-dark-canvas" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- TOP NAVIGATION BAR (56px height, 1px bottom border — identical shell to Sandbox) -->
+    <header class="min-h-nav-height border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas px-gutter-lg flex items-center justify-between gap-gutter-md">
+      <!-- Left: green status dot + mono wordmark + subtle badge -->
+      <div class="flex items-center gap-gutter-sm shrink-0">
+        <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="SentinX engine online" class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+        <span class="font-mono text-mono-md font-semibold tracking-tight text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-md">sentinx</span>
+        <span class="hidden sm:inline-flex items-center px-gutter-sm py-0.5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">LIVE SANDBOX · NO LOGIN</span>
+      </div>
+
+      <!-- Center nav links -->
+      <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-gutter-lg">
+        <a href="../live-audit-sandbox/LiveAuditSandbox.html" class="font-label text-label-lg text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas py-gutter-md transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">Sandbox</a>
+        <a href="#run-inspector" class="font-label text-label-lg text-light-on-canvas dark:text-dark-on-canvas border-b-[1.5px] border-light-primary dark:border-dark-primary py-gutter-md" data-design-text-token="label-lg">Run Inspector</a>
+        <a href="#adr-index" class="font-label text-label-lg text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas py-gutter-md transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">ADR Index</a>
+        <a href="#governance-evals" class="font-label text-label-lg text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas py-gutter-md transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">Governance &amp; Evals</a>
+      </nav>
+
+      <!-- Right: GitHub CI pill, Chrome Extension link, theme toggle -->
+      <div class="flex items-center gap-gutter-md shrink-0">
+        <span data-component-id="badge-status-success" data-component-type="badge" data-component-variant="success" role="status" class="hidden sm:inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-mono text-mono-xs tabular-nums">
+          <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+          <span data-design-text-token="mono-xs">GitHub CI: 40/40 Passing</span>
+        </span>
+
+        <a href="#chrome-extension" class="hidden lg:inline-flex items-center gap-1 font-label text-label-md text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas transition-colors duration-state-change ease-state-change" data-design-text-token="label-md">
+          <span>Chrome Extension</span>
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_outward</span>
+        </a>
+
+        <button id="theme-toggle-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle light or dark theme" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas text-light-secondary-ink dark:text-dark-secondary-ink transition-colors duration-state-change ease-state-change hover:text-light-on-canvas dark:hover:text-dark-on-canvas hover:bg-light-surface dark:hover:bg-dark-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+          <span id="theme-toggle-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="flex-1 w-full max-w-[1440px] mx-auto px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- HEADER BREADCRUMB & RUN SUMMARY -->
+      <section aria-label="Run Summary" class="rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface p-card-padding flex flex-col gap-gutter-md">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+          <!-- Breadcrumb + repo & commit pill -->
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-xs font-mono text-mono-md">
+              <a href="#runs" class="text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas transition-colors duration-state-change ease-state-change" data-design-text-token="mono-md">Runs</a>
+              <span class="text-light-secondary-ink dark:text-dark-secondary-ink" aria-hidden="true">/</span>
+              <span class="text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-md">run_8f31c2</span>
+            </nav>
+
+            <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm border border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">
+              yeabsirahaile/demo-api · PR #102 · sha 7a9c1e
+            </span>
+          </div>
+
+          <!-- Right actions: Status badge + View in Langfuse -->
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <span data-component-id="badge-status-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-mono-xs">
+              <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+              <span data-design-text-token="mono-xs">COMPLETED</span>
+            </span>
+
+            <a href="#langfuse-trace-8f31c2" class="inline-flex items-center gap-1.5 px-gutter-md py-1 rounded border border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas font-label text-label-md text-light-on-canvas dark:text-dark-on-canvas hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change ease-state-change" data-design-text-token="label-md">
+              <span>View in Langfuse</span>
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_outward</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Run metadata row: BullMQ Job ID, Idempotency key, Total Duration -->
+        <div class="pt-gutter-md border-t border-light-border dark:border-dark-border grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+          <div class="flex flex-col gap-0.5">
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">BULLMQ JOB ID</span>
+            <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">bullmq:job_49281</span>
+          </div>
+          <div class="flex flex-col gap-0.5">
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">IDEMPOTENCY KEY</span>
+            <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">sha:7a9c1e:adr-004</span>
+          </div>
+          <div class="flex flex-col gap-0.5">
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">TRACE DURATION</span>
+            <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">455ms (5 spans)</span>
+          </div>
+          <div class="flex flex-col gap-0.5">
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">RETRIEVAL STRATEGY</span>
+            <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">pgvector + BM25 RRF (k=60)</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3-TAB CLEAN VIEW SWITCHER (1px bottom underline tabs) -->
+      <div class="border-b border-light-border dark:border-dark-border flex items-center gap-gutter-lg" role="tablist" aria-label="Run Inspector Views">
+        <button id="tab-retrieval" role="tab" aria-selected="true" aria-controls="panel-retrieval" type="button" data-tab="retrieval" class="inspector-tab pb-gutter-sm border-b-[1.5px] border-light-primary dark:border-dark-primary font-label text-label-lg text-light-on-canvas dark:text-dark-on-canvas transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg">Retrieval &amp; Evidence</span>
+        </button>
+
+        <button id="tab-zod" role="tab" aria-selected="false" aria-controls="panel-zod" type="button" data-tab="zod" class="inspector-tab pb-gutter-sm border-b-[1.5px] border-transparent font-label text-label-lg text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg">Zod Structured Output (JSON)</span>
+        </button>
+
+        <button id="tab-waterfall" role="tab" aria-selected="false" aria-controls="panel-waterfall" type="button" data-tab="waterfall" class="inspector-tab pb-gutter-sm border-b-[1.5px] border-transparent font-label text-label-lg text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg">Span Waterfall (OTel)</span>
+        </button>
+      </div>
+
+      <!-- TAB 1 PANEL: Retrieval & Evidence (Default Active) -->
+      <div id="panel-retrieval" role="tabpanel" aria-labelledby="tab-retrieval" class="flex flex-col gap-gutter-lg">
+
+        <!-- TOP HALF: Hybrid RAG Retrieved Chunks (Reciprocal Rank Fusion) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+          <header class="px-card-padding py-gutter-md border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas flex flex-wrap items-center justify-between gap-gutter-sm">
+            <h2 class="font-title text-title-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="title-md">Hybrid RAG Retrieved Chunks (Reciprocal Rank Fusion)</h2>
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">3 chunks · top-k=3 · RRF k=60</span>
+          </header>
+
+          <div class="overflow-x-auto bg-light-canvas dark:bg-dark-canvas">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface">
+                  <th class="px-card-padding py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">Chunk / ADR ID</th>
+                  <th class="px-gutter-md py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">Vector Rank</th>
+                  <th class="px-gutter-md py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">BM25 Rank</th>
+                  <th class="px-gutter-md py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">Combined RRF Score</th>
+                  <th class="px-card-padding py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">Matched Excerpt</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-border dark:divide-dark-border">
+                <!-- Row 1 -->
+                <tr class="hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change ease-state-change">
+                  <td class="px-card-padding py-gutter-md align-top whitespace-nowrap">
+                    <div class="flex flex-col gap-0.5">
+                      <span class="font-title text-title-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="title-md">ADR-004 · Webhook Idempotency</span>
+                      <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">docs/adr/004-webhook-idempotency.md</span>
+                    </div>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md align-top whitespace-nowrap font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">#1 (0.941)</td>
+                  <td class="px-gutter-md py-gutter-md align-top whitespace-nowrap font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">#2 (14.82)</td>
+                  <td class="px-gutter-md py-gutter-md align-top whitespace-nowrap font-mono text-mono-md font-semibold text-light-on-canvas dark:text-dark-on-canvas tabular-nums" data-design-text-token="mono-md">0.0325</td>
+                  <td class="px-card-padding py-gutter-md align-top max-w-md">
+                    <p class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink line-clamp-2" data-design-text-token="mono-xs">All payment webhook handlers MUST acquire an idempotencyStore lock keyed by event.id (TTL &gt;= 86400s) prior to mutating ledger balances.</p>
+                  </td>
+                </tr>
+
+                <!-- Row 2 -->
+                <tr class="hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change ease-state-change">
+                  <td class="px-card-padding py-gutter-md align-top whitespace-nowrap">
+                    <div class="flex flex-col gap-0.5">
+                      <span class="font-title text-title-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="title-md">ADR-011 · Distributed Redis Locks</span>
+                      <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">docs/adr/011-redis-lock-ttl.md</span>
+                    </div>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md align-top whitespace-nowrap font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">#2 (0.887)</td>
+                  <td class="px-gutter-md py-gutter-md align-top whitespace-nowrap font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">#1 (15.10)</td>
+                  <td class="px-gutter-md py-gutter-md align-top whitespace-nowrap font-mono text-mono-md font-semibold text-light-on-canvas dark:text-dark-on-canvas tabular-nums" data-design-text-token="mono-md">0.0320</td>
+                  <td class="px-card-padding py-gutter-md align-top max-w-md">
+                    <p class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink line-clamp-2" data-design-text-token="mono-xs">Never bypass Redis SET NX PX guards in hot-path ingestion routes; latency overhead (&lt;2ms) is mandatory for exactly-once side effects.</p>
+                  </td>
+                </tr>
+
+                <!-- Row 3 -->
+                <tr class="hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change ease-state-change">
+                  <td class="px-card-padding py-gutter-md align-top whitespace-nowrap">
+                    <div class="flex flex-col gap-0.5">
+                      <span class="font-title text-title-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="title-md">ADR-019 · Ledger Atomicity</span>
+                      <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">docs/adr/019-ledger-atomicity.md</span>
+                    </div>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md align-top whitespace-nowrap font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">#5 (0.812)</td>
+                  <td class="px-gutter-md py-gutter-md align-top whitespace-nowrap font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">#4 (9.64)</td>
+                  <td class="px-gutter-md py-gutter-md align-top whitespace-nowrap font-mono text-mono-md font-semibold text-light-on-canvas dark:text-dark-on-canvas tabular-nums" data-design-text-token="mono-md">0.0308</td>
+                  <td class="px-card-padding py-gutter-md align-top max-w-md">
+                    <p class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink line-clamp-2" data-design-text-token="mono-xs">ledgerService.creditAccount() assumes upstream deduplication; callers must pass verified idempotencyKey or wrap in serializable tx.</p>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- BOTTOM HALF: Execution Span Waterfall -->
+        <article data-component-id="card-waterfall" data-component-type="card" data-component-variant="elevated" class="rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+          <header class="px-card-padding py-gutter-md border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas flex flex-wrap items-center justify-between gap-gutter-sm">
+            <h2 class="font-title text-title-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="title-md">Execution Span Waterfall</h2>
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">0ms — 455ms total</span>
+          </header>
+
+          <div class="p-card-padding bg-light-canvas dark:bg-dark-canvas flex flex-col gap-gutter-md">
+            <!-- Timeline scale header -->
+            <div class="hidden md:grid grid-cols-[260px_1fr_72px] gap-gutter-md pb-gutter-xs border-b border-light-border dark:border-dark-border font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums">
+              <span data-design-text-token="mono-xs">SPAN OPERATION</span>
+              <div class="flex items-center justify-between">
+                <span data-design-text-token="mono-xs">0ms</span>
+                <span data-design-text-token="mono-xs">150ms</span>
+                <span data-design-text-token="mono-xs">300ms</span>
+                <span data-design-text-token="mono-xs">455ms</span>
+              </div>
+              <span class="text-right" data-design-text-token="mono-xs">DURATION</span>
+            </div>
+
+            <!-- Span 1: bullmq.job.dequeue (6ms, offset 0%) -->
+            <div class="grid grid-cols-1 md:grid-cols-[260px_1fr_72px] items-center gap-gutter-sm md:gap-gutter-md">
+              <span class="font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-sm">bullmq.job.dequeue</span>
+              <div class="relative h-5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+                <div class="absolute top-0 bottom-0 left-0 w-[1.3%] min-w-1 bg-light-primary dark:bg-dark-primary"></div>
+              </div>
+              <span class="font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas tabular-nums md:text-right" data-design-text-token="mono-sm">6ms</span>
+            </div>
+
+            <!-- Span 2: ast.ts_morph.scan (14ms, offset ~1.3%) -->
+            <div class="grid grid-cols-1 md:grid-cols-[260px_1fr_72px] items-center gap-gutter-sm md:gap-gutter-md">
+              <span class="font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-sm">ast.ts_morph.scan</span>
+              <div class="relative h-5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+                <div class="absolute top-0 bottom-0 left-[1.3%] w-[3.1%] min-w-2 bg-light-primary dark:bg-dark-primary"></div>
+              </div>
+              <span class="font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas tabular-nums md:text-right" data-design-text-token="mono-sm">14ms</span>
+            </div>
+
+            <!-- Span 3: postgres.hybrid_rrf_query (41ms, offset ~4.4%) -->
+            <div class="grid grid-cols-1 md:grid-cols-[260px_1fr_72px] items-center gap-gutter-sm md:gap-gutter-md">
+              <span class="font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-sm">postgres.hybrid_rrf_query</span>
+              <div class="relative h-5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+                <div class="absolute top-0 bottom-0 left-[4.4%] w-[9%] bg-light-primary dark:bg-dark-primary"></div>
+              </div>
+              <span class="font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas tabular-nums md:text-right" data-design-text-token="mono-sm">41ms</span>
+            </div>
+
+            <!-- Span 4: llm.gemini.structured_audit (385ms, offset ~13.4%) -->
+            <div class="grid grid-cols-1 md:grid-cols-[260px_1fr_72px] items-center gap-gutter-sm md:gap-gutter-md">
+              <span class="font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-sm">llm.gemini.structured_audit</span>
+              <div class="relative h-5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+                <div class="absolute top-0 bottom-0 left-[13.4%] w-[84.6%] bg-light-primary dark:bg-dark-primary"></div>
+              </div>
+              <span class="font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas tabular-nums md:text-right" data-design-text-token="mono-sm">385ms</span>
+            </div>
+
+            <!-- Span 5: mcp.policy_gate.evaluate (9ms, offset ~98%) -->
+            <div class="grid grid-cols-1 md:grid-cols-[260px_1fr_72px] items-center gap-gutter-sm md:gap-gutter-md">
+              <span class="font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-sm">mcp.policy_gate.evaluate</span>
+              <div class="relative h-5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+                <div class="absolute top-0 bottom-0 left-[98%] w-[2%] min-w-[8px] bg-light-primary dark:bg-dark-primary"></div>
+              </div>
+              <span class="font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas tabular-nums md:text-right" data-design-text-token="mono-sm">9ms</span>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- TAB 2 PANEL: Zod Structured Output (JSON) -->
+      <div id="panel-zod" role="tabpanel" aria-labelledby="tab-zod" hidden>
+        <article class="rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+          <header class="px-card-padding py-gutter-md border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas flex items-center justify-between gap-gutter-sm">
+            <h2 class="font-title text-title-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="title-md">Validated Zod Remediation Payload</h2>
+            <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-mono-xs" data-design-text-token="mono-xs">
+              <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+              <span>SCHEMA VALID</span>
+            </span>
+          </header>
+          <pre class="p-card-padding bg-light-canvas dark:bg-dark-canvas font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas overflow-x-auto tabular-nums">{
+  &#34;runId&#34;: &#34;run_8f31c2&#34;,
+  &#34;ruleId&#34;: &#34;ADR-004&#34;,
+  &#34;severity&#34;: &#34;HIGH&#34;,
+  &#34;filePath&#34;: &#34;src/payments/webhook.ts&#34;,
+  &#34;lineRange&#34;: [20, 21],
+  &#34;mcpToolCall&#34;: {
+    &#34;name&#34;: &#34;propose_pr_patch&#34;,
+    &#34;idempotencyKey&#34;: &#34;sha:7a9c1e:adr-004&#34;,
+    &#34;requiresHumanApproval&#34;: true
+  },
+  &#34;remediationSummary&#34;: &#34;Restore idempotencyStore.acquire(event.id, { ttlSec: 86400 }) prior to ledgerService.creditAccount().&#34;
+}</pre>
+        </article>
+      </div>
+
+      <!-- TAB 3 PANEL: Span Waterfall (OTel) -->
+      <div id="panel-waterfall" role="tabpanel" aria-labelledby="tab-waterfall" hidden>
+        <article class="rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+          <header class="px-card-padding py-gutter-md border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas flex items-center justify-between gap-gutter-sm">
+            <h2 class="font-title text-title-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="title-md">OpenTelemetry Span Attributes</h2>
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">trace_id: 4bf92f3577b34da6a3ce929d0e0e4736</span>
+          </header>
+          <div class="p-card-padding bg-light-canvas dark:bg-dark-canvas font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface flex flex-col gap-gutter-sm tabular-nums">
+            <div class="flex items-center justify-between py-gutter-xs border-b border-light-border dark:border-dark-border">
+              <span>bullmq.job.dequeue</span>
+              <span class="text-light-secondary-ink dark:text-dark-secondary-ink">6ms · queue=sentinx-audit</span>
+            </div>
+            <div class="flex items-center justify-between py-gutter-xs border-b border-light-border dark:border-dark-border">
+              <span>ast.ts_morph.scan</span>
+              <span class="text-light-secondary-ink dark:text-dark-secondary-ink">14ms · nodes_visited=142</span>
+            </div>
+            <div class="flex items-center justify-between py-gutter-xs border-b border-light-border dark:border-dark-border">
+              <span>postgres.hybrid_rrf_query</span>
+              <span class="text-light-secondary-ink dark:text-dark-secondary-ink">41ms · rows=3 · index=hnsw_adr</span>
+            </div>
+            <div class="flex items-center justify-between py-gutter-xs border-b border-light-border dark:border-dark-border">
+              <span>llm.gemini.structured_audit</span>
+              <span class="text-light-secondary-ink dark:text-dark-secondary-ink">385ms · tokens=1,240 · cost=$0.0004</span>
+            </div>
+            <div class="flex items-center justify-between py-gutter-xs">
+              <span>mcp.policy_gate.evaluate</span>
+              <span class="text-light-secondary-ink dark:text-dark-secondary-ink">9ms · scope=src/payments/webhook.ts</span>
+            </div>
+          </div>
+        </article>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const tabs = document.querySelectorAll(".inspector-tab");
+      const panels = {
+        retrieval: document.getElementById("panel-retrieval"),
+        zod: document.getElementById("panel-zod"),
+        waterfall: document.getElementById("panel-waterfall")
+      };
+
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const target = tab.getAttribute("data-tab");
+          tabs.forEach((t) => {
+            const active = t.getAttribute("data-tab") === target;
+            t.setAttribute("aria-selected", active ? "true" : "false");
+            if (active) {
+              t.className = "inspector-tab pb-gutter-sm border-b-[1.5px] border-light-primary dark:border-dark-primary font-label text-label-lg text-light-on-canvas dark:text-dark-on-canvas transition-colors duration-state-change ease-state-change";
+            } else {
+              t.className = "inspector-tab pb-gutter-sm border-b-[1.5px] border-transparent font-label text-label-lg text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas transition-colors duration-state-change ease-state-change";
+            }
+          });
+
+          Object.keys(panels).forEach((key) => {
+            panels[key].hidden = key !== target;
+          });
+        });
+      });
+
+      document.getElementById("theme-toggle-btn").addEventListener("click", () => {
+        const isDark = document.documentElement.classList.toggle("dark");
+        document.getElementById("theme-toggle-icon").textContent = isDark ? "light_mode" : "dark_mode";
+      });
+    })();
+  </script>
+
+
+</body></html>

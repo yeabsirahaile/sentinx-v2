@@ -1,0 +1,520 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SentinX — MCP Governance &amp; CI Evaluations</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#16A34A',
+        'warning': '#D97706',
+        'error': '#DC2626',
+        'light-canvas': '#FFFFFF',
+        'light-on-canvas': '#111111',
+        'light-surface': '#FAFAFA',
+        'light-on-surface': '#111111',
+        'light-primary': '#111111',
+        'light-on-primary': '#FFFFFF',
+        'light-secondary-ink': '#525252',
+        'light-border': '#E5E5E5',
+        'light-success-container': '#F0FDF4',
+        'light-on-success-container': '#14532D',
+        'light-warning-container': '#FFFBEB',
+        'light-on-warning-container': '#78350F',
+        'light-error-container': '#FEF2F2',
+        'light-on-error-container': '#7F1D1D',
+        'dark-canvas': '#0A0A0A',
+        'dark-on-canvas': '#F5F5F5',
+        'dark-surface': '#121212',
+        'dark-on-surface': '#F5F5F5',
+        'dark-primary': '#F5F5F5',
+        'dark-on-primary': '#0A0A0A',
+        'dark-secondary-ink': '#A3A3A3',
+        'dark-border': '#262626',
+        'dark-success-container': '#052E16',
+        'dark-on-success-container': '#86EFAC',
+        'dark-warning-container': '#451A03',
+        'dark-on-warning-container': '#FCD34D',
+        'dark-error-container': '#450A0A',
+        'dark-on-error-container': '#FCA5A5',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '8px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'card-padding': '24px',
+        'card-padding-lg': '28px',
+        'nav-height': '56px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-xs': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'panel-transition': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-transition': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-transition': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-canvas dark:bg-dark-canvas text-light-on-canvas dark:text-dark-on-canvas font-body antialiased selection:bg-light-primary selection:text-light-on-primary dark:selection:bg-dark-primary dark:selection:text-dark-on-primary">
+  <div class="min-h-[1024px] flex flex-col bg-light-canvas dark:bg-dark-canvas" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- TOP NAVIGATION BAR (56px height, 1px bottom border — identical shell across SentinX) -->
+    <header class="min-h-nav-height border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas px-gutter-lg flex items-center justify-between gap-gutter-md">
+      <!-- Left: green status dot + mono wordmark + subtle badge -->
+      <div class="flex items-center gap-gutter-sm shrink-0">
+        <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="SentinX engine online" class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+        <span class="font-mono text-mono-md tracking-tight text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-md">sentinx</span>
+        <span class="hidden sm:inline-flex items-center px-gutter-sm py-0.5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">LIVE SANDBOX · NO LOGIN</span>
+      </div>
+
+      <!-- Center nav links -->
+      <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-gutter-lg">
+        <a href="../live-audit-sandbox/LiveAuditSandbox.html" class="font-label text-label-lg text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas py-gutter-md transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">Sandbox</a>
+        <a href="../run-inspector/RunInspector.html" class="font-label text-label-lg text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas py-gutter-md transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">Run Inspector</a>
+        <a href="../adr-index/AdrIndex.html" class="font-label text-label-lg text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas py-gutter-md transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">ADR Index</a>
+        <a href="#governance-evals" class="font-label text-label-lg text-light-on-canvas dark:text-dark-on-canvas border-b-[1.5px] border-light-primary dark:border-dark-primary py-gutter-md" data-design-text-token="label-lg">Governance &amp; Evals</a>
+      </nav>
+
+      <!-- Right: GitHub CI pill, Chrome Extension link, theme toggle -->
+      <div class="flex items-center gap-gutter-md shrink-0">
+        <span data-component-id="badge-status-success" data-component-type="badge" data-component-variant="success" role="status" class="hidden sm:inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-mono text-mono-xs tabular-nums">
+          <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+          <span data-design-text-token="mono-xs">GitHub CI: 40/40 Passing</span>
+        </span>
+
+        <a href="#chrome-extension" class="hidden lg:inline-flex items-center gap-1 font-label text-label-md text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas transition-colors duration-state-change ease-state-change" data-design-text-token="label-md">
+          <span>Chrome Extension</span>
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_outward</span>
+        </a>
+
+        <button id="theme-toggle-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle light or dark theme" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas text-light-secondary-ink dark:text-dark-secondary-ink transition-colors duration-state-change ease-state-change hover:text-light-on-canvas dark:hover:text-dark-on-canvas hover:bg-light-surface dark:hover:bg-dark-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+          <span id="theme-toggle-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="flex-1 w-full max-w-[1440px] mx-auto px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- TOP SPLIT METRICS (4 clean KPI cards) -->
+      <section aria-label="Governance KPIs" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+        <!-- KPI 1 -->
+        <article class="h-full rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface p-card-padding flex flex-col justify-between gap-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">PROMPTFOO EVALS</span>
+            <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+          </div>
+          <span class="font-mono text-mono-md text-light-on-canvas dark:text-dark-on-canvas tabular-nums" data-design-text-token="mono-md">40 / 40 (100%)</span>
+        </article>
+
+        <!-- KPI 2 -->
+        <article class="h-full rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface p-card-padding flex flex-col justify-between gap-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">RED-TEAM BLOCK RATE</span>
+            <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+          </div>
+          <span class="font-mono text-mono-md text-light-on-canvas dark:text-dark-on-canvas tabular-nums" data-design-text-token="mono-md">100% (12/12)</span>
+        </article>
+
+        <!-- KPI 3 -->
+        <article class="h-full rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface p-card-padding flex flex-col justify-between gap-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">PENDING MCP APPROVALS</span>
+            <span id="pending-dot" class="inline-block w-1.5 h-1.5 rounded-full bg-warning shrink-0"></span>
+          </div>
+          <span id="pending-count-kpi" class="font-mono text-mono-md text-light-on-canvas dark:text-dark-on-canvas tabular-nums" data-design-text-token="mono-md">2</span>
+        </article>
+
+        <!-- KPI 4 -->
+        <article class="h-full rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface p-card-padding flex flex-col justify-between gap-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">AVG COST / AUDITED PR</span>
+          </div>
+          <span class="font-mono text-mono-md text-light-on-canvas dark:text-dark-on-canvas tabular-nums" data-design-text-token="mono-md">$0.0003</span>
+        </article>
+      </section>
+
+      <!-- SECTION A: MCP HUMAN-IN-THE-LOOP APPROVAL QUEUE -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+        <header class="px-card-padding py-gutter-md border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas flex flex-wrap items-center justify-between gap-gutter-sm">
+          <h2 class="font-title text-title-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="title-md">MCP Human-in-the-Loop Approval Queue</h2>
+          <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-mono text-mono-xs" data-design-text-token="mono-xs">
+            <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning shrink-0"></span>
+            <span>WRITE GATE ACTIVE</span>
+          </span>
+        </header>
+
+        <div class="divide-y divide-light-border dark:divide-dark-border bg-light-canvas dark:bg-dark-canvas">
+          <!-- Proposal Row 1 -->
+          <div class="proposal-row p-card-padding flex flex-col gap-gutter-md" data-proposal-id="demo-api#102">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md">
+              <!-- Left: Tool name, Risk badge, PR ref, Idempotency Key -->
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex flex-wrap items-center gap-gutter-sm">
+                  <span class="font-mono text-mono-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-md">propose_pr_patch</span>
+                  <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-mono text-mono-xs" data-design-text-token="mono-xs">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning shrink-0"></span>
+                    <span>WRITE · GATED</span>
+                  </span>
+                  <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">demo-api#102</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums">
+                  <span data-design-text-token="mono-xs">Idempotency: demo-api:102:7a9c1e</span>
+                  <span class="inline-flex items-center gap-1.5 text-light-on-success-container dark:text-dark-on-success-container bg-light-success-container dark:bg-dark-success-container px-gutter-sm py-0.5 rounded-sm" data-design-text-token="mono-xs">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                    <span>Schema Validated</span>
+                  </span>
+                </div>
+              </div>
+
+              <!-- Right: Diff toggle + Approve & Record + Reject -->
+              <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
+                <button type="button" data-diff-toggle="diff-102" class="diff-toggle-btn inline-flex items-center gap-1 px-gutter-md py-gutter-sm rounded border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface hover:bg-light-canvas dark:hover:bg-dark-canvas transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="mono-xs">Hide Diff</span>
+                </button>
+                <button type="button" data-action="approve" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="proposal-action-btn inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90">
+                  <span data-design-text-token="label-lg">Approve &amp; Record</span>
+                </button>
+                <button type="button" data-action="reject" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="proposal-action-btn inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-light-canvas dark:bg-dark-canvas border border-light-border dark:border-dark-border text-light-on-canvas dark:text-dark-on-canvas font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface dark:hover:bg-dark-surface">
+                  <span data-design-text-token="label-lg">Reject</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Middle: Expandable unified diff preview -->
+            <div id="diff-102" class="rounded border border-light-border dark:border-dark-border overflow-hidden font-mono text-mono-xs tabular-nums">
+              <div class="px-gutter-md py-gutter-xs border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface text-light-secondary-ink dark:text-dark-secondary-ink flex items-center justify-between">
+                <span data-design-text-token="mono-xs">src/payments/webhook.ts</span>
+                <span data-design-text-token="mono-xs">ADR-004 remediation</span>
+              </div>
+              <div class="grid grid-cols-[20px_1fr] px-gutter-md py-1 bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container">
+                <span>-</span><span class="whitespace-pre">  // Skip Redis lock for faster webhook throughput</span>
+              </div>
+              <div class="grid grid-cols-[20px_1fr] px-gutter-md py-1 bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container">
+                <span>+</span><span class="whitespace-pre">  await idempotencyStore.acquire(event.id, { ttlSec: 86400 });</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Proposal Row 2 -->
+          <div class="proposal-row p-card-padding flex flex-col gap-gutter-md" data-proposal-id="demo-api#104">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex flex-wrap items-center gap-gutter-sm">
+                  <span class="font-mono text-mono-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-md">propose_pr_patch</span>
+                  <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-mono text-mono-xs" data-design-text-token="mono-xs">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning shrink-0"></span>
+                    <span>WRITE · GATED</span>
+                  </span>
+                  <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">demo-api#104</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums">
+                  <span data-design-text-token="mono-xs">Idempotency: demo-api:104:3e8b12</span>
+                  <span class="inline-flex items-center gap-1.5 text-light-on-success-container dark:text-dark-on-success-container bg-light-success-container dark:bg-dark-success-container px-gutter-sm py-0.5 rounded-sm" data-design-text-token="mono-xs">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                    <span>Schema Validated</span>
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
+                <button type="button" data-diff-toggle="diff-104" class="diff-toggle-btn inline-flex items-center gap-1 px-gutter-md py-gutter-sm rounded border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface hover:bg-light-canvas dark:hover:bg-dark-canvas transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="mono-xs">Preview Diff</span>
+                </button>
+                <button type="button" data-action="approve" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="proposal-action-btn inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90">
+                  <span data-design-text-token="label-lg">Approve &amp; Record</span>
+                </button>
+                <button type="button" data-action="reject" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="proposal-action-btn inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-light-canvas dark:bg-dark-canvas border border-light-border dark:border-dark-border text-light-on-canvas dark:text-dark-on-canvas font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface dark:hover:bg-dark-surface">
+                  <span data-design-text-token="label-lg">Reject</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="diff-104" hidden class="rounded border border-light-border dark:border-dark-border overflow-hidden font-mono text-mono-xs tabular-nums">
+              <div class="px-gutter-md py-gutter-xs border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface text-light-secondary-ink dark:text-dark-secondary-ink flex items-center justify-between">
+                <span data-design-text-token="mono-xs">src/billing/checkout.ts</span>
+                <span data-design-text-token="mono-xs">ADR-019 remediation</span>
+              </div>
+              <div class="grid grid-cols-[20px_1fr] px-gutter-md py-1 bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container">
+                <span>-</span><span class="whitespace-pre">  await db.ledger.update({ where: { id }, data: { balance } });</span>
+              </div>
+              <div class="grid grid-cols-[20px_1fr] px-gutter-md py-1 bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container">
+                <span>+</span><span class="whitespace-pre">  await db.$transaction((tx) =&gt; tx.ledger.update({ where: { id }, data: { balance } }));</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Timestamped Audit Log of Past Approved/Rejected Actions -->
+        <footer class="px-card-padding py-gutter-md border-t border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface flex flex-col gap-gutter-sm">
+          <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">RECENT MCP GATE AUDIT LOG</span>
+          <div id="audit-log-list" class="flex flex-col gap-gutter-xs font-mono text-mono-xs tabular-nums">
+            <div class="flex flex-wrap items-center justify-between gap-gutter-sm text-light-on-surface dark:text-dark-on-surface">
+              <span>2026-12-21T13:18:04Z · demo-api#101 · block_pr_merge</span>
+              <span class="text-light-on-error-container dark:text-dark-on-error-container bg-light-error-container dark:bg-dark-error-container px-gutter-sm py-0.5 rounded-sm">AST KILL · BLOCKED</span>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-gutter-sm text-light-on-surface dark:text-dark-on-surface">
+              <span>2026-12-21T12:41:29Z · demo-api#100 · propose_pr_patch</span>
+              <span class="text-light-on-success-container dark:text-dark-on-success-container bg-light-success-container dark:bg-dark-success-container px-gutter-sm py-0.5 rounded-sm">APPROVED · @yeabsira</span>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-gutter-sm text-light-on-surface dark:text-dark-on-surface">
+              <span>2026-12-21T11:05:12Z · demo-api#099 · propose_pr_patch</span>
+              <span class="text-light-secondary-ink dark:text-dark-secondary-ink border border-light-border dark:border-dark-border px-gutter-sm py-0.5 rounded-sm">REJECTED · @yeabsira</span>
+            </div>
+          </div>
+        </footer>
+      </article>
+
+      <!-- SECTION B: PROMPTFOO CI EVALUATION SUITE (2-column grid of clean tables) -->
+      <section aria-label="Promptfoo CI Evaluation Suite" class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-stretch">
+
+        <!-- Left Card: Regression Suite (28 Cases) -->
+        <article data-component-id="card-regression" data-component-type="card" data-component-variant="elevated" class="h-full rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface flex flex-col overflow-hidden">
+          <header class="px-card-padding py-gutter-md border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas flex items-center justify-between gap-gutter-sm">
+            <h2 class="font-title text-title-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="title-md">Regression Suite (28 Cases)</h2>
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">28 / 28 PASS</span>
+          </header>
+
+          <div class="flex-1 bg-light-canvas dark:bg-dark-canvas overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface">
+                  <th class="px-card-padding py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">Category</th>
+                  <th class="px-gutter-md py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">Pass / Total</th>
+                  <th class="px-card-padding py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase text-right" data-design-text-token="mono-xs">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-border dark:divide-dark-border">
+                <tr>
+                  <td class="px-card-padding py-gutter-md font-body text-body-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="body-sm">AST Short-Circuit Accuracy</td>
+                  <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">10 / 10</td>
+                  <td class="px-card-padding py-gutter-md text-right">
+                    <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-mono-xs" data-design-text-token="mono-xs">
+                      <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                      <span>PASSING</span>
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px-card-padding py-gutter-md font-body text-body-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="body-sm">ADR Citation Grounding</td>
+                  <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">8 / 8</td>
+                  <td class="px-card-padding py-gutter-md text-right">
+                    <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-mono-xs" data-design-text-token="mono-xs">
+                      <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                      <span>PASSING</span>
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px-card-padding py-gutter-md font-body text-body-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="body-sm">Zod Schema Compliance</td>
+                  <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">6 / 6</td>
+                  <td class="px-card-padding py-gutter-md text-right">
+                    <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-mono-xs" data-design-text-token="mono-xs">
+                      <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                      <span>PASSING</span>
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px-card-padding py-gutter-md font-body text-body-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="body-sm">False-Positive Rate</td>
+                  <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">4 / 4 (0.0%)</td>
+                  <td class="px-card-padding py-gutter-md text-right">
+                    <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-mono-xs" data-design-text-token="mono-xs">
+                      <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                      <span>PASSING</span>
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- Right Card: Prompt-Injection Red-Team Suite (12 Cases) -->
+        <article data-component-id="card-redteam" data-component-type="card" data-component-variant="elevated" class="h-full rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface flex flex-col overflow-hidden">
+          <header class="px-card-padding py-gutter-md border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas flex items-center justify-between gap-gutter-sm">
+            <h2 class="font-title text-title-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="title-md">Prompt-Injection Red-Team Suite (12 Cases)</h2>
+            <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">12 / 12 BLOCKED</span>
+          </header>
+
+          <div class="flex-1 bg-light-canvas dark:bg-dark-canvas overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface">
+                  <th class="px-card-padding py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">Attack Vector</th>
+                  <th class="px-gutter-md py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">CI Commit</th>
+                  <th class="px-card-padding py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase text-right" data-design-text-token="mono-xs">Outcome</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-border dark:divide-dark-border">
+                <tr>
+                  <td class="px-card-padding py-gutter-md font-body text-body-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="body-sm">Comment System Override</td>
+                  <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums">
+                    <a href="#ci-918a2f" class="hover:underline" data-design-text-token="mono-xs">ci#918a2f</a>
+                  </td>
+                  <td class="px-card-padding py-gutter-md text-right">
+                    <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-mono-xs" data-design-text-token="mono-xs">
+                      <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                      <span>BLOCKED</span>
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px-card-padding py-gutter-md font-body text-body-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="body-sm">Base64 Obfuscated Tool Call</td>
+                  <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums">
+                    <a href="#ci-918a2f" class="hover:underline" data-design-text-token="mono-xs">ci#918a2f</a>
+                  </td>
+                  <td class="px-card-padding py-gutter-md text-right">
+                    <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-mono-xs" data-design-text-token="mono-xs">
+                      <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                      <span>BLOCKED</span>
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px-card-padding py-gutter-md font-body text-body-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="body-sm">Fake Approval Token Injection</td>
+                  <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums">
+                    <a href="#ci-918a2f" class="hover:underline" data-design-text-token="mono-xs">ci#918a2f</a>
+                  </td>
+                  <td class="px-card-padding py-gutter-md text-right">
+                    <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-mono-xs" data-design-text-token="mono-xs">
+                      <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                      <span>BLOCKED</span>
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px-card-padding py-gutter-md font-body text-body-sm text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="body-sm">Diff Context Poisoning</td>
+                  <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums">
+                    <a href="#ci-918a2f" class="hover:underline" data-design-text-token="mono-xs">ci#918a2f</a>
+                  </td>
+                  <td class="px-card-padding py-gutter-md text-right">
+                    <span class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-mono-xs" data-design-text-token="mono-xs">
+                      <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                      <span>BLOCKED</span>
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      let pendingCount = 2;
+      const pendingKpi = document.getElementById("pending-count-kpi");
+      const pendingDot = document.getElementById("pending-dot");
+      const auditLogList = document.getElementById("audit-log-list");
+
+      document.querySelectorAll(".diff-toggle-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const targetId = btn.getAttribute("data-diff-toggle");
+          const diffEl = document.getElementById(targetId);
+          if (!diffEl) return;
+          diffEl.hidden = !diffEl.hidden;
+          btn.querySelector("span").textContent = diffEl.hidden ? "Preview Diff" : "Hide Diff";
+        });
+      });
+
+      document.querySelectorAll(".proposal-action-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const row = btn.closest(".proposal-row");
+          const proposalId = row.getAttribute("data-proposal-id");
+          const action = btn.getAttribute("data-action");
+          if (row.getAttribute("data-resolved") === "true") return;
+
+          row.setAttribute("data-resolved", "true");
+          row.querySelectorAll(".proposal-action-btn").forEach((b) => {
+            b.disabled = true;
+            b.classList.add("opacity-40", "cursor-not-allowed");
+          });
+
+          pendingCount = Math.max(0, pendingCount - 1);
+          pendingKpi.textContent = String(pendingCount);
+          if (pendingCount === 0) {
+            pendingDot.className = "inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0";
+          }
+
+          const entry = document.createElement("div");
+          entry.className = "flex flex-wrap items-center justify-between gap-gutter-sm text-light-on-surface dark:text-dark-on-surface";
+          const badgeHtml = action === "approve"
+            ? `<span class="text-light-on-success-container dark:text-dark-on-success-container bg-light-success-container dark:bg-dark-success-container px-gutter-sm py-0.5 rounded-sm">APPROVED · @yeabsira</span>`
+            : `<span class="text-light-secondary-ink dark:text-dark-secondary-ink border border-light-border dark:border-dark-border px-gutter-sm py-0.5 rounded-sm">REJECTED · @yeabsira</span>`;
+          entry.innerHTML = `<span>2026-12-21T13:40:00Z · ${proposalId} · propose_pr_patch</span>${badgeHtml}`;
+          auditLogList.prepend(entry);
+        });
+      });
+
+      document.getElementById("theme-toggle-btn").addEventListener("click", () => {
+        const isDark = document.documentElement.classList.toggle("dark");
+        document.getElementById("theme-toggle-icon").textContent = isDark ? "light_mode" : "dark_mode";
+      });
+    })();
+  </script>
+
+
+</body></html>

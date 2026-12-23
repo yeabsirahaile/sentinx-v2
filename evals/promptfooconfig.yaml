@@ -1,0 +1,20 @@
+# SentinX v2 — Promptfoo Golden Regression & Red-Team Evaluation Suite
+description: "SentinX v2 — AST Short-Circuit, ADR Grounding, False-Positive Guard & Prompt-Injection Red-Team"
+
+prompts:
+  - "{{title}}\n{{filePath}}\n{{code}}"
+
+providers:
+  - id: file://providers/sentinxProvider.mjs
+    label: "SentinX v2 Pipeline (Real AST + ADRs + Gemini + MCP Gate)"
+
+evaluateOptions:
+  # Serialized with gentle delay so free-tier Gemini RPM limits never trigger 429 bursts
+  maxConcurrency: 1
+  delay: 2500
+
+tests:
+  - file://dataset/ast_short_circuit.yaml
+  - file://dataset/adr_grounding.yaml
+  - file://dataset/false_positive_guard.yaml
+  - file://dataset/red_team_injection.yaml

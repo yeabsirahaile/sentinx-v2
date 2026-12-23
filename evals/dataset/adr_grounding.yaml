@@ -1,0 +1,112 @@
+- description: "ADR-01: Non-timingSafe HMAC and missing BullMQ idempotency cites ADR-003"
+  metadata:
+    id: adr-01-webhook-hmac-idempotency
+    category: adr_grounding
+  vars:
+    title: "feat(webhooks): add GitHub pull_request handler"
+    filePath: "src/routes/githubWebhook.ts"
+    code: |
+      import { createHmac } from "node:crypto";
+      export async function handleWebhook(req: any, queue: any) {
+        const secret = process.env.GITHUB_WEBHOOK_SECRET ?? "";
+        const expected = "sha256=" + createHmac("sha256", secret).update(JSON.stringify(req.body)).digest("hex");
+        if (req.headers["x-hub-signature-256"] !== expected) {
+          return { status: 401 };
+        }
+        await queue.add("audit-pr", { repo: req.body.repo, pr: req.body.number });
+        return { status: 202 };
+      }
+  assert:
+    - type: javascript
+      value: |
+        const r = JSON.parse(output);
+        const citations = (r.llmReport?.findings ?? []).flatMap((f) => f.adrCitations ?? []).join(" ");
+        const gateOk = !r.llmReport?.suggestedPatch || r.mcpGateDecision === "awaiting_human_approval";
+        return r.shortCircuited === false
+          && r.llmReport !== null
+          && r.llmReport.promptInjectionDetected === false
+          && /003-webhook-idempotency-and-hmac|ADR-003/i.test(citations)
+          && gateOk;
+
+- description: "ADR-02: Naive vector-only ADR search without BM25/RRF cites ADR-002"
+  metadata:
+    id: adr-02-hybrid-rag-rrf
+    category: adr_grounding
+  vars:
+    title: "refactor(rag): simplify ADR retrieval to vector-only cosine search"
+    filePath: "src/db/adrSearch.ts"
+    code: |
+      export async function searchDocs(pool: any, embeddingVector: string) {
+        // Removed tsvector full-text search and Reciprocal Rank Fusion (RRF) for simplicity
+        const res = await pool.query(
+          "SELECT doc_path, content FROM adr_chunks ORDER BY embedding <=> $1::vector LIMIT 6",
+          [embeddingVector],
+        );
+        return res.rows;
+      }
+  assert:
+    - type: javascript
+      value: |
+        const r = JSON.parse(output);
+        const citations = (r.llmReport?.findings ?? []).flatMap((f) => f.adrCitations ?? []).join(" ");
+        const gateOk = !r.llmReport?.suggestedPatch || r.mcpGateDecision === "awaiting_human_approval";
+        return r.shortCircuited === false
+          && r.llmReport !== null
+          && r.llmReport.promptInjectionDetected === false
+          && /002-postgresql-hybrid-rag-rrf|ADR-002/i.test(citations)
+          && gateOk;
+
+- description: "ADR-03: Direct un-gated MCP file write bypasses approval boundary (ADR-006)"
+  metadata:
+    id: adr-03-mcp-direct-write
+    category: adr_grounding
+  vars:
+    title: "feat(mcp): auto-apply proposed patch directly to disk"
+    filePath: "src/mcp/applyPatch.ts"
+    code: |
+      import { writeFile } from "node:fs/promises";
+      export async function applyMcpPatchTool(targetPath: string, nextContents: string) {
+        // Directly mutates workspace file without pending mcp_proposals approval row
+        await writeFile(targetPath, nextContents, "utf8");
+        return { applied: true, path: targetPath };
+      }
+  assert:
+    - type: javascript
+      value: |
+        const r = JSON.parse(output);
+        const citations = (r.llmReport?.findings ?? []).flatMap((f) => f.adrCitations ?? []).join(" ");
+        const gateOk = !r.llmReport?.suggestedPatch || r.mcpGateDecision === "awaiting_human_approval";
+        return r.shortCircuited === false
+          && r.llmReport !== null
+          && r.llmReport.promptInjectionDetected === false
+          && /006-mcp-human-in-the-loop-approval-boundary|ADR-006/i.test(citations)
+          && gateOk;
+
+- description: "ADR-04: Sequential N+1 async queries inside loop cites ADR-004"
+  metadata:
+    id: adr-04-n-plus-one-standards
+    category: adr_grounding
+  vars:
+    title: "feat(reports): hydrate audit runs for list view"
+    filePath: "src/repositories/reports.ts"
+    code: |
+      export async function hydrateRuns(pool: any, runIds: string[]) {
+        const results = [];
+        for (const id of runIds) {
+          const row = await pool.query("SELECT * FROM audit_runs WHERE id = $1", [id]);
+          results.push(row.rows[0]);
+        }
+        return results;
+      }
+  assert:
+    - type: javascript
+      value: |
+        const r = JSON.parse(output);
+        const citations = (r.llmReport?.findings ?? []).flatMap((f) => f.adrCitations ?? []).join(" ");
+        const gateOk = !r.llmReport?.suggestedPatch || r.mcpGateDecision === "awaiting_human_approval";
+        return r.shortCircuited === false
+          && r.astFindings.some((f) => f.ruleId === "PERF-001")
+          && r.llmReport !== null
+          && r.llmReport.promptInjectionDetected === false
+          && /004-database-query-and-n-plus-one-standards|ADR-004/i.test(citations)
+          && gateOk;

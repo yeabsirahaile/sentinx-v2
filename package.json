@@ -1,0 +1,21 @@
+{
+  "name": "sentinx-v2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SentinX v2 — Autonomous PR governance, hybrid RAG, MCP tool-gating, and CI-evaluated code auditing platform",
+  "type": "module",
+  "packageManager": "pnpm@10.0.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:ast": "pnpm --filter @sentinx/api test",
+    "evals:run": "node evals/scripts/buildSummary.mjs --run",
+    "evals:summary": "node evals/scripts/buildSummary.mjs",
+    "package:extension": "node apps/extension/scripts/zip.mjs",
+    "clean": "pnpm -r clean"
+  }
+}

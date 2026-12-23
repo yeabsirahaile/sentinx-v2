@@ -1,0 +1,83 @@
+name: SentinX v2 CI & Promptfoo Evals
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: sentinx-evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-and-eval:
+    name: Build, Unit Tests & Promptfoo Security Evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.0.0
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: pnpm -r build
+
+      - name: Typecheck workspace packages
+        run: pnpm -r typecheck
+
+      - name: Run unit tests
+        run: pnpm -r test
+
+      - name: Restore Promptfoo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.promptfoo
+            .promptfoo
+          key: promptfoo-${{ runner.os }}-${{ hashFiles('evals/**', 'docs/adr/**', 'apps/api/src/llm/**', 'apps/api/src/ast/**') }}
+          restore-keys: |
+            promptfoo-${{ runner.os }}-
+
+      - name: Check Gemini API secret availability
+        id: check_secret
+        env:
+          HAS_GEMINI_KEY: ${{ secrets.GEMINI_API_KEY != '' }}
+        run: echo "present=${HAS_GEMINI_KEY}" >> "$GITHUB_OUTPUT"
+
+      - name: Run Promptfoo golden & red-team eval suite
+        if: steps.check_secret.outputs.present == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PROMPTFOO_CACHE_PATH: .promptfoo/cache
+        run: |
+          node evals/scripts/buildSummary.mjs --run --check-thresholds --step-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Note skipped live LLM evals (no GEMINI_API_KEY)
+        if: steps.check_secret.outputs.present != 'true'
+        run: |
+          echo "## SentinX v2 — Promptfoo Evals" >> "$GITHUB_STEP_SUMMARY"
+          echo "Skipped live Gemini evaluation because \`GEMINI_API_KEY\` secret is not configured in this repository/fork." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload eval summary artifact
+        if: always() && hashFiles('evals/results/summary.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinx-eval-summary
+          path: evals/results/summary.json
+          retention-days: 30

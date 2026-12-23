@@ -1,0 +1,297 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SentinX — Chrome Extension Side Panel</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#16A34A',
+        'warning': '#D97706',
+        'error': '#DC2626',
+        'light-canvas': '#FFFFFF',
+        'light-on-canvas': '#111111',
+        'light-surface': '#FAFAFA',
+        'light-on-surface': '#111111',
+        'light-primary': '#111111',
+        'light-on-primary': '#FFFFFF',
+        'light-secondary-ink': '#525252',
+        'light-border': '#E5E5E5',
+        'light-success-container': '#F0FDF4',
+        'light-on-success-container': '#14532D',
+        'light-warning-container': '#FFFBEB',
+        'light-on-warning-container': '#78350F',
+        'light-error-container': '#FEF2F2',
+        'light-on-error-container': '#7F1D1D',
+        'dark-canvas': '#0A0A0A',
+        'dark-on-canvas': '#F5F5F5',
+        'dark-surface': '#121212',
+        'dark-on-surface': '#F5F5F5',
+        'dark-primary': '#F5F5F5',
+        'dark-on-primary': '#0A0A0A',
+        'dark-secondary-ink': '#A3A3A3',
+        'dark-border': '#262626',
+        'dark-success-container': '#052E16',
+        'dark-on-success-container': '#86EFAC',
+        'dark-warning-container': '#451A03',
+        'dark-on-warning-container': '#FCD34D',
+        'dark-error-container': '#450A0A',
+        'dark-on-error-container': '#FCA5A5',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '8px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'card-padding': '24px',
+        'card-padding-lg': '28px',
+        'nav-height': '56px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-xs': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'panel-transition': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-transition': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-transition': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-canvas dark:bg-dark-canvas text-light-on-canvas dark:text-dark-on-canvas font-body antialiased selection:bg-light-primary selection:text-light-on-primary dark:selection:bg-dark-primary dark:selection:text-dark-on-primary">
+  <aside aria-label="SentinX Chrome Extension Side Panel" class="w-[380px] min-h-[884px] flex flex-col justify-between bg-light-canvas dark:bg-dark-canvas border-x border-light-border dark:border-dark-border" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <div>
+      <!-- COMPACT HEADER (48px) -->
+      <header class="h-[48px] px-3 border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="SentinX extension active" class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+          <span class="font-mono text-mono-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-md">sentinx</span>
+          <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">demo-api#102</span>
+        </div>
+
+        <button id="ext-theme-btn" type="button" aria-label="Extension settings" class="inline-flex items-center justify-center w-7 h-7 rounded border border-transparent text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">settings</span>
+        </button>
+      </header>
+
+      <!-- PRIMARY ACTION STRIP -->
+      <section aria-label="Primary Audit Action" class="p-3 border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface flex flex-col gap-gutter-xs">
+        <button id="audit-pr-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90">
+          <span id="audit-pr-label" data-design-text-token="label-lg">Audit Current PR</span>
+        </button>
+        <div class="flex items-center justify-between font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums">
+          <span data-design-text-token="mono-xs">head: 7a9c1e · 4 files changed</span>
+          <span id="audit-state-note" data-design-text-token="mono-xs">ready</span>
+        </div>
+      </section>
+
+      <!-- MINI 4-STEP HORIZONTAL PROGRESS BAR -->
+      <section aria-label="Pipeline Stage Progress" class="px-3 py-2.5 border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas">
+        <div class="grid grid-cols-4 gap-1.5">
+          <!-- Segment 1: AST (green) -->
+          <div class="flex flex-col gap-1">
+            <div class="h-1.5 rounded-full bg-success"></div>
+            <div class="flex items-center justify-between font-mono text-mono-xs text-light-on-canvas dark:text-dark-on-canvas">
+              <span data-design-text-token="mono-xs">AST</span>
+              <span class="inline-block w-1.5 h-1.5 rounded-full bg-success"></span>
+            </div>
+          </div>
+          <!-- Segment 2: RAG (green) -->
+          <div class="flex flex-col gap-1">
+            <div class="h-1.5 rounded-full bg-success"></div>
+            <div class="flex items-center justify-between font-mono text-mono-xs text-light-on-canvas dark:text-dark-on-canvas">
+              <span data-design-text-token="mono-xs">RAG</span>
+              <span class="inline-block w-1.5 h-1.5 rounded-full bg-success"></span>
+            </div>
+          </div>
+          <!-- Segment 3: LLM (green) -->
+          <div class="flex flex-col gap-1">
+            <div class="h-1.5 rounded-full bg-success"></div>
+            <div class="flex items-center justify-between font-mono text-mono-xs text-light-on-canvas dark:text-dark-on-canvas">
+              <span data-design-text-token="mono-xs">LLM</span>
+              <span class="inline-block w-1.5 h-1.5 rounded-full bg-success"></span>
+            </div>
+          </div>
+          <!-- Segment 4: MCP (amber) -->
+          <div class="flex flex-col gap-1">
+            <div class="h-1.5 rounded-full bg-warning"></div>
+            <div class="flex items-center justify-between font-mono text-mono-xs text-light-on-canvas dark:text-dark-on-canvas">
+              <span data-design-text-token="mono-xs">MCP</span>
+              <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCROLLABLE FINDINGS LIST (Compact vertical cards, 12px padding, 1px borders) -->
+      <section aria-label="Audit Findings" class="p-3 flex flex-col gap-2.5 overflow-y-auto">
+
+        <!-- Card 1 (Red dot): AST-SEC-01 -->
+        <article class="rounded border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface p-3 flex flex-col gap-gutter-xs">
+          <div class="flex items-start justify-between gap-gutter-sm">
+            <div class="flex items-center gap-1.5">
+              <span class="inline-block w-1.5 h-1.5 rounded-full bg-error shrink-0"></span>
+              <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">AST-SEC-01 · Hardcoded Stripe Secret</h2>
+            </div>
+          </div>
+          <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">src/payments/webhook.ts:14</span>
+          <div class="pt-1 flex items-center justify-between gap-gutter-sm">
+            <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm border border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas font-mono text-mono-xs text-light-on-canvas dark:text-dark-on-canvas tabular-nums" data-design-text-token="mono-xs">$0.00 AST</span>
+            <a href="#line-14" class="font-mono text-mono-xs text-light-on-canvas dark:text-dark-on-canvas hover:underline" data-design-text-token="mono-xs">Jump to line -&gt;</a>
+          </div>
+        </article>
+
+        <!-- Card 2 (Amber dot): ADR-004 -->
+        <article class="rounded border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface p-3 flex flex-col gap-gutter-xs">
+          <div class="flex items-start justify-between gap-gutter-sm">
+            <div class="flex items-center gap-1.5">
+              <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning shrink-0"></span>
+              <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">ADR-004 · Missing Idempotency Key</h2>
+            </div>
+          </div>
+          <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">src/payments/webhook.ts:42</span>
+
+          <div class="pt-1 flex items-center justify-between gap-gutter-sm">
+            <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-mono text-mono-xs" data-design-text-token="mono-xs">ADR-004</span>
+            <button id="remediation-toggle-btn" type="button" class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas">
+              <span id="remediation-toggle-label" data-design-text-token="mono-xs">Hide fix</span>
+            </button>
+          </div>
+
+          <pre id="remediation-snippet" class="mt-1 p-2 rounded-sm border border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas font-mono text-mono-xs text-light-on-canvas dark:text-dark-on-canvas overflow-x-auto tabular-nums">+ await idempotencyStore.acquire(
++   event.id, { ttlSec: 86400 }
++ );</pre>
+        </article>
+
+        <!-- Card 3 (Amber border, MCP Gate): MCP Proposal -->
+        <article class="rounded border border-warning bg-light-surface dark:bg-dark-surface p-3 flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">MCP Proposal · Apply Guard Patch</h2>
+            <span id="ext-mcp-status" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-mono text-mono-xs" data-design-text-token="mono-xs">GATED</span>
+          </div>
+
+          <p class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">
+            propose_pr_patch · scoped to src/payments/webhook.ts (+3 -1)
+          </p>
+
+          <div class="grid grid-cols-2 gap-gutter-sm pt-1">
+            <button id="ext-approve-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center px-gutter-sm py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change hover:opacity-90">
+              <span data-design-text-token="label-md">Approve</span>
+            </button>
+            <button id="ext-reject-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center px-gutter-sm py-1.5 rounded bg-light-canvas dark:bg-dark-canvas border border-light-border dark:border-dark-border text-light-on-canvas dark:text-dark-on-canvas font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface dark:hover:bg-dark-surface">
+              <span data-design-text-token="label-md">Reject</span>
+            </button>
+          </div>
+        </article>
+
+      </section>
+    </div>
+
+    <!-- STICKY FOOTER (36px, 1px top border) -->
+    <footer class="h-[36px] px-3 border-t border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas flex items-center justify-between gap-gutter-sm sticky bottom-0">
+      <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">492ms · $0.0004</span>
+      <a href="https://sentinx.yeab.dev/runs/run_8f31c2" class="font-mono text-mono-xs text-light-on-canvas dark:text-dark-on-canvas hover:underline" data-design-text-token="mono-xs">Open Full Trace -&gt;</a>
+    </footer>
+
+  </aside>
+
+  <script>
+    (function () {
+      let running = false;
+      const auditBtn = document.getElementById("audit-pr-btn");
+      const auditLbl = document.getElementById("audit-pr-label");
+      const auditNote = document.getElementById("audit-state-note");
+
+      auditBtn.addEventListener("click", () => {
+        running = !running;
+        if (running) {
+          auditLbl.textContent = "Running Stage 2/4: Hybrid RAG...";
+          auditNote.textContent = "running";
+        } else {
+          auditLbl.textContent = "Audit Current PR";
+          auditNote.textContent = "ready";
+        }
+      });
+
+      const remBtn = document.getElementById("remediation-toggle-btn");
+      const remLbl = document.getElementById("remediation-toggle-label");
+      const remSnip = document.getElementById("remediation-snippet");
+      remBtn.addEventListener("click", () => {
+        remSnip.hidden = !remSnip.hidden;
+        remLbl.textContent = remSnip.hidden ? "Show fix" : "Hide fix";
+      });
+
+      const mcpStatus = document.getElementById("ext-mcp-status");
+      document.getElementById("ext-approve-btn").addEventListener("click", () => {
+        mcpStatus.className = "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-mono-xs";
+        mcpStatus.textContent = "APPROVED";
+      });
+      document.getElementById("ext-reject-btn").addEventListener("click", () => {
+        mcpStatus.className = "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-mono text-mono-xs";
+        mcpStatus.textContent = "REJECTED";
+      });
+
+      document.getElementById("ext-theme-btn").addEventListener("click", () => {
+        document.documentElement.classList.toggle("dark");
+      });
+    })();
+  </script>
+
+
+</body></html>

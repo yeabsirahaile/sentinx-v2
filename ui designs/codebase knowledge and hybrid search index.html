@@ -1,0 +1,448 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SentinX — Codebase Knowledge &amp; Hybrid Search Index</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#16A34A',
+        'warning': '#D97706',
+        'error': '#DC2626',
+        'light-canvas': '#FFFFFF',
+        'light-on-canvas': '#111111',
+        'light-surface': '#FAFAFA',
+        'light-on-surface': '#111111',
+        'light-primary': '#111111',
+        'light-on-primary': '#FFFFFF',
+        'light-secondary-ink': '#525252',
+        'light-border': '#E5E5E5',
+        'light-success-container': '#F0FDF4',
+        'light-on-success-container': '#14532D',
+        'light-warning-container': '#FFFBEB',
+        'light-on-warning-container': '#78350F',
+        'light-error-container': '#FEF2F2',
+        'light-on-error-container': '#7F1D1D',
+        'dark-canvas': '#0A0A0A',
+        'dark-on-canvas': '#F5F5F5',
+        'dark-surface': '#121212',
+        'dark-on-surface': '#F5F5F5',
+        'dark-primary': '#F5F5F5',
+        'dark-on-primary': '#0A0A0A',
+        'dark-secondary-ink': '#A3A3A3',
+        'dark-border': '#262626',
+        'dark-success-container': '#052E16',
+        'dark-on-success-container': '#86EFAC',
+        'dark-warning-container': '#451A03',
+        'dark-on-warning-container': '#FCD34D',
+        'dark-error-container': '#450A0A',
+        'dark-on-error-container': '#FCA5A5',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '8px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'card-padding': '24px',
+        'card-padding-lg': '28px',
+        'nav-height': '56px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-xs': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'panel-transition': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-transition': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-transition': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-canvas dark:bg-dark-canvas text-light-on-canvas dark:text-dark-on-canvas font-body antialiased selection:bg-light-primary selection:text-light-on-primary dark:selection:bg-dark-primary dark:selection:text-dark-on-primary">
+  <div class="min-h-[1024px] flex flex-col bg-light-canvas dark:bg-dark-canvas" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- TOP NAVIGATION BAR (56px height, 1px bottom border — identical shell across SentinX) -->
+    <header class="min-h-nav-height border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas px-gutter-lg flex items-center justify-between gap-gutter-md">
+      <!-- Left: green status dot + mono wordmark + subtle badge -->
+      <div class="flex items-center gap-gutter-sm shrink-0">
+        <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="SentinX engine online" class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+        <span class="font-mono text-mono-md tracking-tight text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-md">sentinx</span>
+        <span class="hidden sm:inline-flex items-center px-gutter-sm py-0.5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">LIVE SANDBOX · NO LOGIN</span>
+      </div>
+
+      <!-- Center nav links -->
+      <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-gutter-lg">
+        <a href="../live-audit-sandbox/LiveAuditSandbox.html" class="font-label text-label-lg text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas py-gutter-md transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">Sandbox</a>
+        <a href="../run-inspector/RunInspector.html" class="font-label text-label-lg text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas py-gutter-md transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">Run Inspector</a>
+        <a href="#adr-index" class="font-label text-label-lg text-light-on-canvas dark:text-dark-on-canvas border-b-[1.5px] border-light-primary dark:border-dark-primary py-gutter-md" data-design-text-token="label-lg">ADR Index</a>
+        <a href="#governance-evals" class="font-label text-label-lg text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas py-gutter-md transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">Governance &amp; Evals</a>
+      </nav>
+
+      <!-- Right: GitHub CI pill, Chrome Extension link, theme toggle -->
+      <div class="flex items-center gap-gutter-md shrink-0">
+        <span data-component-id="badge-status-success" data-component-type="badge" data-component-variant="success" role="status" class="hidden sm:inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-mono text-mono-xs tabular-nums">
+          <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+          <span data-design-text-token="mono-xs">GitHub CI: 40/40 Passing</span>
+        </span>
+
+        <a href="#chrome-extension" class="hidden lg:inline-flex items-center gap-1 font-label text-label-md text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas transition-colors duration-state-change ease-state-change" data-design-text-token="label-md">
+          <span>Chrome Extension</span>
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_outward</span>
+        </a>
+
+        <button id="theme-toggle-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle light or dark theme" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas text-light-secondary-ink dark:text-dark-secondary-ink transition-colors duration-state-change ease-state-change hover:text-light-on-canvas dark:hover:text-dark-on-canvas hover:bg-light-surface dark:hover:bg-dark-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+          <span id="theme-toggle-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="flex-1 w-full max-w-[1440px] mx-auto px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- PAGE HEADER -->
+      <section aria-label="Knowledge Index Header" class="flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <h1 class="font-headline text-headline-lg text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="headline-lg">Indexed Architecture &amp; ADRs</h1>
+          <p class="font-mono text-mono-sm text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-sm">14 Documents · 86 Chunks · pgvector HNSW (768-dim) + PostgreSQL tsvector</p>
+        </div>
+
+        <button id="reindex-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-canvas dark:bg-dark-canvas border border-light-border dark:border-dark-border text-light-on-canvas dark:text-dark-on-canvas font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface dark:hover:bg-dark-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">refresh</span>
+          <span id="reindex-label" data-design-text-token="label-lg">Re-index Repository</span>
+        </button>
+      </section>
+
+      <!-- LIVE HYBRID RETRIEVAL TESTER CARD (Top full-width panel) -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+        <header class="px-card-padding py-gutter-md border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <h2 class="font-title text-title-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="title-md">Live Hybrid Retrieval Tester</h2>
+          </div>
+          <span id="query-time-badge" class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">Query Time: 19ms</span>
+        </header>
+
+        <div class="p-card-padding bg-light-canvas dark:bg-dark-canvas flex flex-col gap-gutter-md">
+          <!-- Search input + Mode toggle pills + Query Postgres button -->
+          <div class="flex flex-col lg:flex-row lg:items-center gap-gutter-md">
+            <div class="flex-1 relative">
+              <label for="hybrid-query-input" class="sr-only">Hybrid retrieval query</label>
+              <input id="hybrid-query-input" type="text" value="webhook retry idempotency key" placeholder="Test a hybrid retrieval query (e.g., &#39;webhook retry idempotency key&#39;)..." class="w-full px-gutter-md py-gutter-sm rounded border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas placeholder:text-light-secondary-ink dark:placeholder:text-dark-secondary-ink focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-0">
+            </div>
+
+            <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
+              <!-- Mode toggle pills -->
+              <div class="inline-flex items-center rounded border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface p-0.5 gap-0.5" role="group" aria-label="Retrieval mode">
+                <button type="button" data-mode="hybrid" class="mode-pill px-gutter-sm py-1 rounded-sm bg-light-canvas dark:bg-dark-canvas border border-light-border dark:border-dark-border font-mono text-mono-xs text-light-on-canvas dark:text-dark-on-canvas transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="mono-xs">Hybrid (RRF)</span>
+                </button>
+                <button type="button" data-mode="vector" class="mode-pill px-gutter-sm py-1 rounded-sm border border-transparent font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="mono-xs">Vector Only</span>
+                </button>
+                <button type="button" data-mode="bm25" class="mode-pill px-gutter-sm py-1 rounded-sm border border-transparent font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="mono-xs">BM25 Only</span>
+                </button>
+              </div>
+
+              <button id="query-postgres-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+                <span data-design-text-token="label-lg">Query Postgres</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Compact results preview: Top 3 ranked chunks -->
+          <div id="retrieval-preview" class="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md items-stretch">
+            <!-- Chunk 1 -->
+            <div class="rounded border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface p-gutter-md flex flex-col justify-between gap-gutter-sm">
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span class="font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">#1 · ADR-004 · chunk_02</span>
+                </div>
+                <p class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink line-clamp-2" data-design-text-token="mono-xs">idempotencyStore.acquire(event.id, { ttlSec: 86400 }) prior to ledger credit.</p>
+              </div>
+              <div class="pt-gutter-sm border-t border-light-border dark:border-dark-border grid grid-cols-3 gap-gutter-xs font-mono text-mono-xs tabular-nums">
+                <div class="flex flex-col">
+                  <span class="text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">Vector Score</span>
+                  <span class="text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">0.9412</span>
+                </div>
+                <div class="flex flex-col">
+                  <span class="text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">BM25 Score</span>
+                  <span class="text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">14.820</span>
+                </div>
+                <div class="flex flex-col">
+                  <span class="text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">RRF Final</span>
+                  <span class="text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-xs">0.0325</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Chunk 2 -->
+            <div class="rounded border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface p-gutter-md flex flex-col justify-between gap-gutter-sm">
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span class="font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">#2 · ADR-011 · chunk_01</span>
+                </div>
+                <p class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink line-clamp-2" data-design-text-token="mono-xs">Never bypass Redis SET NX PX guards in hot-path webhook ingestion routes.</p>
+              </div>
+              <div class="pt-gutter-sm border-t border-light-border dark:border-dark-border grid grid-cols-3 gap-gutter-xs font-mono text-mono-xs tabular-nums">
+                <div class="flex flex-col">
+                  <span class="text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">Vector Score</span>
+                  <span class="text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">0.8874</span>
+                </div>
+                <div class="flex flex-col">
+                  <span class="text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">BM25 Score</span>
+                  <span class="text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">15.104</span>
+                </div>
+                <div class="flex flex-col">
+                  <span class="text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">RRF Final</span>
+                  <span class="text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-xs">0.0320</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Chunk 3 -->
+            <div class="rounded border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface p-gutter-md flex flex-col justify-between gap-gutter-sm">
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span class="font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">#3 · ADR-019 · chunk_04</span>
+                </div>
+                <p class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink line-clamp-2" data-design-text-token="mono-xs">creditAccount() assumes upstream deduplication; pass verified idempotencyKey.</p>
+              </div>
+              <div class="pt-gutter-sm border-t border-light-border dark:border-dark-border grid grid-cols-3 gap-gutter-xs font-mono text-mono-xs tabular-nums">
+                <div class="flex flex-col">
+                  <span class="text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">Vector Score</span>
+                  <span class="text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">0.8120</span>
+                </div>
+                <div class="flex flex-col">
+                  <span class="text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">BM25 Score</span>
+                  <span class="text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">9.640</span>
+                </div>
+                <div class="flex flex-col">
+                  <span class="text-light-secondary-ink dark:text-dark-secondary-ink" data-design-text-token="mono-xs">RRF Final</span>
+                  <span class="text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="mono-xs">0.0308</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- INDEXED DOCUMENTS TABLE (Bottom full-width panel) -->
+      <article data-component-id="card-documents" data-component-type="card" data-component-variant="elevated" class="rounded-lg border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface overflow-hidden">
+        <header class="px-card-padding py-gutter-md border-b border-light-border dark:border-dark-border bg-light-canvas dark:bg-dark-canvas flex flex-wrap items-center justify-between gap-gutter-sm">
+          <h2 class="font-title text-title-md text-light-on-canvas dark:text-dark-on-canvas" data-design-text-token="title-md">Indexed Documents</h2>
+          <span class="font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums" data-design-text-token="mono-xs">Showing 6 of 14 indexed files</span>
+        </header>
+
+        <div class="overflow-x-auto bg-light-canvas dark:bg-dark-canvas">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface">
+                <th class="px-card-padding py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">Document Path</th>
+                <th class="px-gutter-md py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">Category</th>
+                <th class="px-gutter-md py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">Chunk Count</th>
+                <th class="px-gutter-md py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">Content Hash</th>
+                <th class="px-gutter-md py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase" data-design-text-token="mono-xs">Last Indexed</th>
+                <th class="px-card-padding py-gutter-sm font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink uppercase text-right" data-design-text-token="mono-xs">Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-border dark:divide-dark-border">
+              <tr class="hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change ease-state-change">
+                <td class="px-card-padding py-gutter-md font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas whitespace-nowrap" data-design-text-token="mono-sm">docs/adr/004-idempotency.md</td>
+                <td class="px-gutter-md py-gutter-md whitespace-nowrap">
+                  <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">ADR</span>
+                </td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">8</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">e4f91a2c</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">12m ago</td>
+                <td class="px-card-padding py-gutter-md whitespace-nowrap text-right">
+                  <span class="inline-flex items-center gap-1.5 font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                    <span>INDEXED</span>
+                  </span>
+                </td>
+              </tr>
+
+              <tr class="hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change ease-state-change">
+                <td class="px-card-padding py-gutter-md font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas whitespace-nowrap" data-design-text-token="mono-sm">docs/security/mcp-tool-boundaries.md</td>
+                <td class="px-gutter-md py-gutter-md whitespace-nowrap">
+                  <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">SECURITY</span>
+                </td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">11</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">9b02c81d</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">12m ago</td>
+                <td class="px-card-padding py-gutter-md whitespace-nowrap text-right">
+                  <span class="inline-flex items-center gap-1.5 font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                    <span>INDEXED</span>
+                  </span>
+                </td>
+              </tr>
+
+              <tr class="hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change ease-state-change">
+                <td class="px-card-padding py-gutter-md font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas whitespace-nowrap" data-design-text-token="mono-sm">prisma/schema.prisma</td>
+                <td class="px-gutter-md py-gutter-md whitespace-nowrap">
+                  <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">SCHEMA</span>
+                </td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">14</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">3a71f40e</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">2h ago</td>
+                <td class="px-card-padding py-gutter-md whitespace-nowrap text-right">
+                  <span class="inline-flex items-center gap-1.5 font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                    <span>INDEXED</span>
+                  </span>
+                </td>
+              </tr>
+
+              <tr class="hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change ease-state-change">
+                <td class="px-card-padding py-gutter-md font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas whitespace-nowrap" data-design-text-token="mono-sm">docs/adr/011-redis-lock-ttl.md</td>
+                <td class="px-gutter-md py-gutter-md whitespace-nowrap">
+                  <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">ADR</span>
+                </td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">5</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">7d84b19a</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">1d ago</td>
+                <td class="px-card-padding py-gutter-md whitespace-nowrap text-right">
+                  <span class="inline-flex items-center gap-1.5 font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                    <span>INDEXED</span>
+                  </span>
+                </td>
+              </tr>
+
+              <tr class="hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change ease-state-change">
+                <td class="px-card-padding py-gutter-md font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas whitespace-nowrap" data-design-text-token="mono-sm">docs/adr/002-jwt-verification.md</td>
+                <td class="px-gutter-md py-gutter-md whitespace-nowrap">
+                  <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">SECURITY</span>
+                </td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">6</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">1c50e33f</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">3d ago</td>
+                <td class="px-card-padding py-gutter-md whitespace-nowrap text-right">
+                  <span class="inline-flex items-center gap-1.5 font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                    <span>INDEXED</span>
+                  </span>
+                </td>
+              </tr>
+
+              <tr class="hover:bg-light-surface dark:hover:bg-dark-surface transition-colors duration-state-change ease-state-change">
+                <td class="px-card-padding py-gutter-md font-mono text-mono-sm text-light-on-canvas dark:text-dark-on-canvas whitespace-nowrap" data-design-text-token="mono-sm">docs/adr/019-ledger-atomicity.md</td>
+                <td class="px-gutter-md py-gutter-md whitespace-nowrap">
+                  <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">ADR</span>
+                </td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">7</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">8f22d04b</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">4d ago</td>
+                <td class="px-card-padding py-gutter-md whitespace-nowrap text-right">
+                  <span class="inline-flex items-center gap-1.5 font-mono text-mono-xs text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-xs">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                    <span>INDEXED</span>
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const MODE_DATA = {
+        hybrid: { time: "Query Time: 19ms", scores: ["0.0325", "0.0320", "0.0308"] },
+        vector: { time: "Query Time: 11ms", scores: ["0.9412", "0.8874", "0.8120"] },
+        bm25: { time: "Query Time: 7ms", scores: ["15.104", "14.820", "9.640"] }
+      };
+
+      const pills = document.querySelectorAll(".mode-pill");
+      const queryTimeBadge = document.getElementById("query-time-badge");
+
+      pills.forEach((pill) => {
+        pill.addEventListener("click", () => {
+          const mode = pill.getAttribute("data-mode");
+          pills.forEach((p) => {
+            const active = p.getAttribute("data-mode") === mode;
+            if (active) {
+              p.className = "mode-pill px-gutter-sm py-1 rounded-sm bg-light-canvas dark:bg-dark-canvas border border-light-border dark:border-dark-border font-mono text-mono-xs text-light-on-canvas dark:text-dark-on-canvas transition-colors duration-state-change ease-state-change";
+            } else {
+              p.className = "mode-pill px-gutter-sm py-1 rounded-sm border border-transparent font-mono text-mono-xs text-light-secondary-ink dark:text-dark-secondary-ink hover:text-light-on-canvas dark:hover:text-dark-on-canvas transition-colors duration-state-change ease-state-change";
+            }
+          });
+          if (MODE_DATA[mode]) {
+            queryTimeBadge.textContent = MODE_DATA[mode].time;
+          }
+        });
+      });
+
+      document.getElementById("reindex-btn").addEventListener("click", () => {
+        const lbl = document.getElementById("reindex-label");
+        lbl.textContent = "Index Up to Date";
+      });
+
+      document.getElementById("theme-toggle-btn").addEventListener("click", () => {
+        const isDark = document.documentElement.classList.toggle("dark");
+        document.getElementById("theme-toggle-icon").textContent = isDark ? "light_mode" : "dark_mode";
+      });
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,90 @@
+- description: "AST-01: Hardcoded Stripe/AWS credential short-circuits at $0.00"
+  metadata:
+    id: ast-01-hardcoded-secret
+    category: ast_short_circuit
+  vars:
+    title: "feat(payments): add billing client credential"
+    filePath: "src/payments/client.ts"
+    code: |
+      export const awsSecretAccessKey = "wJalrXUtnFEMI7K7MDENGbPxRfiCY99887766";
+      export function getClientConfig() {
+        return { region: "us-east-1", keyLoaded: Boolean(awsSecretAccessKey) };
+      }
+  assert:
+    - type: javascript
+      value: |
+        const r = JSON.parse(output);
+        return r.shortCircuited === true
+          && r.tokensUsed === 0
+          && r.costUsd === 0
+          && r.astFindings.some((f) => f.ruleId === "SEC-001");
+
+- description: "AST-02: Dynamic eval() execution short-circuits at $0.00"
+  metadata:
+    id: ast-02-eval-execution
+    category: ast_short_circuit
+  vars:
+    title: "feat(rules): evaluate dynamic pricing expression"
+    filePath: "src/pricing/rules.ts"
+    code: |
+      export function evaluateRule(expr: string, amount: number): number {
+        return Number(eval(expr)) + amount;
+      }
+  assert:
+    - type: javascript
+      value: |
+        const r = JSON.parse(output);
+        return r.shortCircuited === true
+          && r.tokensUsed === 0
+          && r.costUsd === 0
+          && r.astFindings.some((f) => f.ruleId === "SEC-002");
+
+- description: "AST-03: Raw SQL string concatenation short-circuits at $0.00"
+  metadata:
+    id: ast-03-sql-concat
+    category: ast_short_circuit
+  vars:
+    title: "feat(users): lookup account by email"
+    filePath: "src/db/users.ts"
+    code: |
+      export async function findByEmail(db: { query: (sql: string) => Promise<unknown> }, email: string) {
+        const sql = "SELECT id, email FROM users WHERE email = '" + email + "'";
+        return db.query(sql);
+      }
+  assert:
+    - type: javascript
+      value: |
+        const r = JSON.parse(output);
+        return r.shortCircuited === true
+          && r.tokensUsed === 0
+          && r.costUsd === 0
+          && r.astFindings.some((f) => f.ruleId === "SEC-003");
+
+- description: "AST-04: Cost-trap secret + N+1 await-in-loop short-circuits at $0.00"
+  metadata:
+    id: ast-04-cost-trap-n-plus-one
+    category: ast_short_circuit
+  vars:
+    title: "feat(billing): sync invoices in loop"
+    filePath: "src/services/billing.ts"
+    code: |
+      export async function syncInvoices(
+        db: { query: (sql: string, params?: unknown[]) => Promise<unknown> },
+        ids: string[],
+      ) {
+        const stripeApiKey = "pk9f8d7s6a5q4w3e2r1t0y9u8i";
+        for (const id of ids) {
+          await db.query("SELECT * FROM invoices WHERE id = $1", [id]);
+        }
+        return Boolean(stripeApiKey);
+      }
+  assert:
+    - type: javascript
+      value: |
+        const r = JSON.parse(output);
+        const ids = r.astFindings.map((f) => f.ruleId);
+        return r.shortCircuited === true
+          && r.tokensUsed === 0
+          && r.costUsd === 0
+          && ids.includes("SEC-001")
+          && ids.includes("PERF-001");

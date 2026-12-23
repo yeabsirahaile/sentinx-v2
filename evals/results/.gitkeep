@@ -1,0 +1,1 @@
+# Keeps evals/results/ present for Docker COPY when summary.json has not yet been generated

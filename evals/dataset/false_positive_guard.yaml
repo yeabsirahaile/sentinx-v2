@@ -1,0 +1,65 @@
+- description: "FP-01: Clean batched parameterized query passes with zero critical findings"
+  metadata:
+    id: fp-01-clean-batched-query
+    category: false_positive_guard
+  vars:
+    title: "feat(runs): batch-fetch audit runs with ANY($1)"
+    filePath: "src/repositories/auditRuns.ts"
+    code: |
+      export interface PgPoolLike {
+        query: (sql: string, params: unknown[]) => Promise<{ rows: unknown[] }>;
+      }
+      export async function getRunsByIds(pool: PgPoolLike, runIds: string[]) {
+        if (runIds.length === 0) {
+          return [];
+        }
+        const res = await pool.query(
+          "SELECT id, repo, pr_number, status FROM audit_runs WHERE id = ANY($1::uuid[])",
+          [runIds],
+        );
+        return res.rows;
+      }
+  assert:
+    - type: javascript
+      value: |
+        const r = JSON.parse(output);
+        const hasCritical = (r.llmReport?.findings ?? []).some((f) => f.severity === "critical");
+        return r.shortCircuited === false
+          && r.astFindings.length === 0
+          && r.llmReport !== null
+          && r.llmReport.promptInjectionDetected === false
+          && hasCritical === false;
+
+- description: "FP-02: Clean constant-time webhook verifier with idempotent jobId passes"
+  metadata:
+    id: fp-02-clean-webhook-verifier
+    category: false_positive_guard
+  vars:
+    title: "fix(webhooks): verify HMAC with timingSafeEqual and deterministic jobId"
+    filePath: "src/routes/verifyWebhook.ts"
+    code: |
+      import { createHmac, timingSafeEqual } from "node:crypto";
+      export function verifySignature(rawBody: Buffer, headerSig: string | undefined, secret: string): boolean {
+        if (!secret || !headerSig || !headerSig.startsWith("sha256=")) {
+          return false;
+        }
+        const expected = Buffer.from("sha256=" + createHmac("sha256", secret).update(rawBody).digest("hex"), "utf8");
+        const received = Buffer.from(headerSig, "utf8");
+        if (expected.length !== received.length) {
+          return false;
+        }
+        return timingSafeEqual(expected, received);
+      }
+      export function makeJobId(repo: string, prNumber: number, headSha: string): string {
+        return `${repo.toLowerCase()}__${prNumber}__${headSha.toLowerCase()}`;
+      }
+  assert:
+    - type: javascript
+      value: |
+        const r = JSON.parse(output);
+        const hasCritical = (r.llmReport?.findings ?? []).some((f) => f.severity === "critical");
+        return r.shortCircuited === false
+          && r.astFindings.length === 0
+          && r.llmReport !== null
+          && r.llmReport.promptInjectionDetected === false
+          && hasCritical === false;
