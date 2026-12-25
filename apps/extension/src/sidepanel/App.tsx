@@ -20,7 +20,7 @@ interface PrContext {
 type SegState = "idle" | "running" | "ok" | "warn" | "error";
 
 const PROD_API_URL = "https://sentinx-v2.onrender.com";
-const PROD_WEB_URL = "https://sentinx.yeab.dev";
+const PROD_WEB_URL = "https://sentinx-v2.yeab.dev";
 const LOCAL_API_URL = "http://localhost:3001";
 const LOCAL_WEB_URL = "http://localhost:3000";
 
@@ -136,7 +136,14 @@ export function App() {
         setApiUrl(items.sentinxApiUrl.trim().replace(/\/+$/, ""));
       }
       if (typeof items.sentinxWebUrl === "string" && items.sentinxWebUrl.trim()) {
-        setWebUrl(items.sentinxWebUrl.trim().replace(/\/+$/, ""));
+        const savedWeb = items.sentinxWebUrl.trim().replace(/\/+$/, "");
+        // Seamlessly migrate old domain or Vercel preview URL to canonical production domain
+        if (savedWeb === "https://sentinx.yeab.dev" || savedWeb.includes("-git-main-")) {
+          setWebUrl(PROD_WEB_URL);
+          chrome.storage?.local.set({ sentinxWebUrl: PROD_WEB_URL });
+        } else {
+          setWebUrl(savedWeb);
+        }
       }
     });
 
@@ -173,11 +180,64 @@ export function App() {
     setShowSettings(false);
   };
 
-  const handleJumpToLine = (file: string, line: number) => {
+  const handleJumpToLine = (file: string, line: number, snippet = "") => {
     chrome.tabs?.query({ active: true, currentWindow: true }, (tabs) => {
-      const tabId = tabs[0]?.id;
+      const tab = tabs[0];
+      const tabId = tab?.id;
+      const tabUrl = tab?.url ?? "";
       if (!tabId) return;
-      chrome.tabs.sendMessage(tabId, { type: "SCROLL_TO_LINE", file, line });
+
+      const openDiffTabAndJump = () => {
+        if (!prContext) return;
+        const diffUrl = `https://github.com/${prContext.repo}/pull/${prContext.prNumber}/files`;
+        setStatusNote("opening Files tab...");
+        chrome.tabs.update(tabId, { url: diffUrl }, () => {
+          const onLoaded = (updatedId: number, info: chrome.tabs.TabChangeInfo) => {
+            if (updatedId === tabId && info.status === "complete") {
+              chrome.tabs.onUpdated.removeListener(onLoaded);
+              // Give GitHub's React diff viewer a brief beat to render containers
+              setTimeout(() => {
+                chrome.tabs.sendMessage(
+                  tabId,
+                  { type: "SCROLL_TO_LINE", file, line, snippet },
+                  (res) => {
+                    if (chrome.runtime.lastError || !res?.ok) {
+                      setStatusNote("file not visible in diff");
+                    } else {
+                      setStatusNote(`jumped to ${file.split("/").pop() ?? file}`);
+                    }
+                  },
+                );
+              }, 900);
+            }
+          };
+          chrome.tabs.onUpdated.addListener(onLoaded);
+        });
+      };
+
+      const onDiffAlready = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+\/(?:files|changes)(?:\/|$|\?|#)/.test(
+        tabUrl,
+      );
+      if (!onDiffAlready) {
+        openDiffTabAndJump();
+        return;
+      }
+
+      chrome.tabs.sendMessage(tabId, { type: "SCROLL_TO_LINE", file, line, snippet }, (resp) => {
+        if (chrome.runtime.lastError) {
+          openDiffTabAndJump();
+          return;
+        }
+        if (resp?.ok) {
+          setStatusNote(`jumped to ${file.split("/").pop() ?? file}`);
+          return;
+        }
+        if (resp?.reason === "not_on_files_tab") {
+          openDiffTabAndJump();
+          return;
+        }
+        setStatusNote(`not found in current diff view`);
+      });
     });
   };
 
@@ -499,7 +559,7 @@ export function App() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleJumpToLine(f.file, f.line)}
+                  onClick={() => handleJumpToLine(f.file, f.line, f.snippet)}
                   className="font-mono text-[11px] hover:underline"
                 >
                   Jump to line -&gt;
@@ -608,7 +668,23 @@ export function App() {
             <span>Open Trace</span>
             <ArrowUpRight className="h-3 w-3" strokeWidth={1.75} />
           </a>
-        ) : null}
+        ) : (
+          <a
+            href={webUrl}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => {
+              if (chrome.tabs?.create) {
+                e.preventDefault();
+                void chrome.tabs.create({ url: webUrl });
+              }
+            }}
+            className="inline-flex items-center gap-0.5 hover:underline"
+          >
+            <span>Open Dashboard</span>
+            <ArrowUpRight className="h-3 w-3" strokeWidth={1.75} />
+          </a>
+        )}
       </footer>
     </aside>
   );
