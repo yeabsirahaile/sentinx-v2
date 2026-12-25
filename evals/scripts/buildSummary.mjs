@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -220,6 +221,7 @@ async function main() {
         "--yes",
         "promptfoo@latest",
         "eval",
+        "--no-progress-bar",
         "-c",
         DEFAULT_CONFIG_PATH,
         "-o",
@@ -235,7 +237,12 @@ async function main() {
     if (result.error) {
       throw result.error;
     }
-    // Note: Promptfoo exits 100 when assertions fail, while still writing latest.json
+    // Note: Promptfoo exits 100 when assertions fail, while still writing latest.json.
+    if (!existsSync(DEFAULT_RAW_RESULTS_PATH)) {
+      throw new Error(
+        `Promptfoo exited (status=${result.status ?? "null"}, signal=${result.signal ?? "none"}) before writing ${DEFAULT_RAW_RESULTS_PATH}. Check the Promptfoo output above.`,
+      );
+    }
   }
 
   const rawText = await readFile(DEFAULT_RAW_RESULTS_PATH, "utf8");
